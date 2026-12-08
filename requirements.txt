@@ -1,0 +1,16 @@
+# Unpinned first draft inferred from imports. On your working env run `pip freeze`
+# and pin the versions of these packages so a fresh clone reproduces your numbers.
+chromadb
+sentence-transformers
+langchain
+langchain-core
+langchain-classic
+langchain-ollama
+langchain-openai
+arxiv
+pymupdf
+pymupdf4llm
+requests
+fastapi
+uvicorn
+pytest

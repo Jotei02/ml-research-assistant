@@ -1,0 +1,26 @@
+{"question": "what is the capital of France", "kind": "unrelated"}
+{"question": "how do I train a random forest classifier", "kind": "unrelated"}
+{"question": "what is the boiling point of ethanol", "kind": "unrelated"}
+{"question": "HAR with wearable accelerometers", "kind": "unrelated"}
+{"question": "how does the transformer architecture work in language models", "kind": "unrelated"}
+{"question": "what is the xgboost model and what does is its principle", "kind": "unrelated"}
+{"question": "what is the name of that harry potter third book?", "kind": "unrelated"}
+{"question": "can the transformer beat cnn now for vision tasks now?", "kind": "unrelated"}
+{"question": "who is the president of the united states?", "kind": "unrelated"}
+{"question": "what is the capital of germany?", "kind": "unrelated"}
+{"question": "how many planets are in our solar system?", "kind": "unrelated"}
+{"question": "what is the largest mammal?", "kind": "unrelated"}
+{"question": "how is blood glucose estimated non-invasively from PPG", "kind": "near_miss"}
+{"question": "EEG seizure detection with deep learning", "kind": "near_miss"}
+{"question": "how does surface EMG measure muscle fatigue", "kind": "near_miss"}
+{"question": "how is body temperature estimated from wearable sensors", "kind": "near_miss"}
+{"question": "what is the difference between systolic and diastolic pressure physiologically", "kind": "near_miss"}
+{"question": "how is sleep apnea detected from ECG", "kind": "near_miss"}
+{"question": "which smartwatch has the most accurate heart rate sensor", "kind": "near_miss"}
+{"question": "what is the origin of the QRS complex in cardiac electrophysiology", "kind": "near_miss"}
+{"question": "can you estimate blood pressure just from BCG signals?", "kind": "near_miss"}
+{"question": "is there a relationship between PEP and BCG?", "kind": "near_miss"}
+{"question": "what is the effect of age on blood pressure?", "kind": "near_miss"}
+{"question": "how do VLMs operate on ECG signals?", "kind": "near_miss"}
+{"question": "what is the role of attention mechanisms in BCG signal processing?", "kind": "near_miss"}
+

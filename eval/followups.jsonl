@@ -1,0 +1,5 @@
+{"turn1": "What does the BP-Net paper propose for continuous blood pressure estimation from PPG?", "turn2": "How does it compare to Ibtehaz et al. in model size?", "paper_id": "2111.14558"}
+{"turn1": "Tell me about the study that estimates systolic blood pressure from ECG and PPG during surgery.", "turn2": "What does it do when no feature correlates strongly with SBP?", "paper_id": "2112.12853"}
+{"turn1": "What is the BCG-FM foundation model for ambient cardiac sensing?", "turn2": "How did they decide when to stop pretraining it?", "paper_id": "2606.07692"}
+{"turn1": "Describe the wavelet-based method for finding ECG morphology points.", "turn2": "What tolerance did they use to match cardiologist annotations?", "paper_id": "1808.04804"}
+{"turn1": "What is Pan-Tompkins++ for R-peak detection?", "turn2": "How does it improve on the original algorithm?", "paper_id": "2211.03171"}

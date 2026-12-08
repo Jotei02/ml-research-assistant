@@ -1,0 +1,37 @@
+# Seed corpus: one ArXiv ID per line, text after '#' is a note (expected title).
+# Already indexed from your baseline: 1812.00544, 2412.14376. Removed on purpose: 2301.07868 (MV-Adapter, off-topic).
+# Optional extra (PDF already in data/papers): 2111.14558  # BP-Net
+
+# --- Blood pressure: PTT / PAT / ECG+PPG / PPG-only (8) ---
+2112.12853  # Systolic blood pressure estimation using ECG and PPG in patients undergoing surgery
+1811.06039  # Arterial Blood Pressure Feature Estimation Using Photoplethysmography
+2011.02231  # Continuous PPG-Based Blood Pressure Monitoring Using Multi-Linear Regression
+2502.19167  # Generalizable deep learning for PPG-based blood pressure estimation: a benchmarking study
+2602.04725  # Benchmarking and Enhancing PPG-Based Cuffless Blood Pressure Estimation Methods
+2608.26325  # Calibration-Free Cuffless BP Estimation Using Multimodal ECG-PPG Fusion on a Google Pixel Watch
+2601.00081  # Cuffless, calibration-free hemodynamic monitoring with physics-informed ML models
+2401.05452  # Cuff-less Arterial BP Waveform Synthesis from Single-site PPG using Transformer & Frequency-domain Learning
+2111.14558  # BP-Net
+
+# --- Ballistocardiography / cardiac timing (5) ---
+1706.03373  # Multiple Instance Dictionary Learning for Beat-to-Beat Heart Rate Monitoring from Ballistocardiograms
+2512.22926  # Confidence analysis-based hybrid heartbeat detection for BCG using template matching and deep learning
+2603.06221  # Dense and Query-Set Prediction for J-Peak Detection in Pillow-Based Ballistocardiography
+2606.07692  # BCG-FM: A Foundation Model for Ambient Cardiac Health Sensing
+1609.08208  # Detecting Aortic Valve Opening and Closing from Distal Body Vibrations
+
+# --- ECG R-peak / QRS / delineation (5) ---
+2211.03171  # Pan-Tompkins++: A Robust Approach to Detect R-peaks in ECG Signals
+2102.03538  # A Greedy Graph Search Algorithm Based on Changepoint Analysis for Automatic QRS Complex Detection
+2101.01666  # Robust R-Peak Detection in Low-Quality Holter ECGs using 1D CNN
+2004.08103  # RPnet: A Deep Learning approach for robust R Peak detection in noisy ECG
+1808.04804  # Finding morphology points of electrocardiographic signal waves using wavelet analysis
+
+# --- PPG vitals: HR, respiration, SpO2, datasets, reviews (7) ---
+2204.08989  # Efficient Deep Learning-based Estimation of the Vital Signs on Smartphones
+1903.08912  # PPGnet: Deep Network for Device Independent Heart Rate Estimation from Photoplethysmogram
+2210.11415  # Multi-Head Cross-Attentional PPG and Motion Signal Fusion for Heart Rate Estimation
+2203.16339  # Robust and Energy-efficient PPG-based Heart-Rate Monitoring
+2606.30156  # Physically-Constrained Harmonic Separation for Robust Heart and Respiratory Rate Estimation from Wrist PPG
+2401.12783  # A Review of Deep Learning Methods for Photoplethysmography Data
+2505.18165  # A Comprehensive PPG-based Dataset for HR/HRV Studies

@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+.venv_gpu/
+venv/
+.pytest_cache/
+# rebuilt from the paper list by the seed script, not committed
+data/chroma*/
+data/papers/
+*.part
+# internal notes and raw run dumps, kept locally only
+Handoff.md
+PROJECT_OVERVIEW.md
+docs/THEORY.md
+eval/results/*.json
+eval/gold_done_chunks.txt
