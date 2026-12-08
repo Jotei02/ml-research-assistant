@@ -99,24 +99,23 @@ Follow-up test (`python -m eval.followup_eval`, 5 elliptical follow-ups such as 
 pretraining it?"): the gold paper is cited **5/5 with memory vs 3/5 without**. That's a small sample, but every
 rewritten query named the right paper or method.
 
-## Moving to another machine
+## Full setup (data, indexes, eval)
 
-The packaged archive (`ml_research_assistant_<date>.tar.gz`) contains the repo, git history, the 28 PDFs and both
-indexes (`data/chroma` = qwen3-embedding, `data/chroma_minilm` = baseline). Virtual environments and Ollama models are
-not included.
+The paper PDFs (`data/papers/`) and the Chroma indexes (`data/chroma*/`) are not in the repo. `python seed.py`
+downloads the 28 papers listed in `data/seed_papers.txt` from arXiv and builds the qwen3-embedding index.
 
 ```bash
-tar xzf ml_research_assistant_2026-12-06.tar.gz && cd ml_research_assistant
-uv venv .venv && VIRTUAL_ENV=.venv uv pip install -r requirements-frozen.txt
+uv venv .venv && VIRTUAL_ENV=.venv uv pip install -r requirements-frozen.txt   # exact versions used for the results
 #   if the GPU driver is older than CUDA 13: install a matching torch build, e.g.
 #   VIRTUAL_ENV=.venv uv pip install torch --index-url https://download.pytorch.org/whl/cu124
 ollama pull qwen3.6:27b && ollama pull qwen3-embedding    # answer model + embedder
 ollama pull gemma4:26b                                     # judge, only for eval/
-python seed.py --list                                      # expect 28 papers, no download
+python seed.py && python seed.py --list                    # build the index; expect 28 papers
+EMBED_BACKEND=st python -m eval.reembed --src data/chroma --dst data/chroma_minilm   # baseline index (optional)
 python -m pytest -q eval/test_metrics.py eval/test_gating.py
 ```
-If a model tag isn't in the public Ollama registry, copy the model files from this machine's Ollama models directory
-instead. The index needs **the same embedding model** it was built with (qwen3-embedding, 4096-dim).
+The index must be queried with **the same embedding model** it was built with (qwen3-embedding, 4096-dim).
+A rebuilt index may chunk slightly differently if the PDF parser version changes, so exact numbers can drift.
 
 ## Reproduce the tables
 
