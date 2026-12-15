@@ -4,6 +4,19 @@ An agentic RAG assistant over 28 physiological-signal papers (BCG, ECG, PPG, cuf
 PTT/PAT). It answers from the local papers and cites **paper (arXiv ID) and section**. When the
 local papers don't cover a question, it searches arXiv. Everything runs locally on Ollama.
 
+## TL;DR
+
+A measured study of what actually improves a local RAG system, built on a working assistant. Every change below
+was evaluated on fixed question sets: 98 in-corpus and 25 out-of-scope (end-to-end comparisons use a 36–40 question subset).
+
+- **The embedder mattered most, and the reranker hurt.** Moving from MiniLM to qwen3-embedding raised Hit@5 from
+  0.49 to 0.71. A cross-encoder reranker helped the weak embedder but cut the strong one's Hit@5 by 0.08, so it is off by default.
+- **Relevance is not answerability.** A reranker score measures topical match and let 85% of near-miss questions
+  through. Gating on the embedder's cosine similarity more than doubled how often off-topic questions are declined
+  (0.24 → 0.56) and halved latency (61 s → 30 s), with no loss of accuracy.
+- **Overall (default config, 98 questions):** 80% judged correct, and 96% of answers cite the right paper.
+  Differences of about ±2 questions are noise, measured by re-running the same config.
+
 ## Results
 
 All numbers are on the same 781 chunks. Only the component named in each row changes.
@@ -50,16 +63,16 @@ so it is not used.
 
 Re-running the same default config gave 0.48 vs 0.56 declined on the same 25 out-of-scope questions, even at temperature 0, so treat differences of about ±2 questions as noise.
 
-**Finding 4.** Accuracy and abstention trade off. A more willing answerer (qwen3.8, or a prompt rule asking for
-specific values) gains +1 to +2 correct out of 40 but declines far fewer off-topic questions (0.56 → 0.32–0.44). Both were rejected.
-Failure analysis of the default's 10 wrong answers: 6 retrieval misses, 4 generation misses
-(`eval/results/qwen3emb_top8_failures.md`).
-
 **Finding 3.** Better retrieval did not raise in-corpus correctness, which is already limited by the answer model.
 On 36 paired questions the top-5 config scored 3 better and 5 worse than the baseline, and top-8 scored 4 better and
 5 worse (26 vs 27 correct). Both differences are within noise (±0.07). What the new config does change is that it
 **more than doubles how often off-topic questions are declined** (0.24 → 0.56; near misses 0.08 → 0.54) and **halves latency**. The remaining errors are mostly missed specific details (a BMI cut-off, a time tolerance),
 not wrong papers: citation accuracy is 94% in both configs.
+
+**Finding 4.** Accuracy and abstention trade off. A more willing answerer (qwen3.8, or a prompt rule asking for
+specific values) gains +1 to +2 correct out of 40 but declines far fewer off-topic questions (0.56 → 0.32–0.44). Both were rejected.
+Failure analysis of the default's 10 wrong answers: 6 retrieval misses, 4 generation misses
+(`eval/results/qwen3emb_top8_failures.md`).
 
 The judge is a different model family (gemma4) from the answerer (qwen3.6:27b). "cited" means the gold
 paper's arXiv ID is among the cited sources. Crashed runs (a thread race in the eval harness, now fixed) are
@@ -130,11 +143,28 @@ Results land in `eval/results/`. Files named `baseline_*` (no number) are the No
 
 ## Architecture
 
-`seed.py` → `ingestion/` (arXiv fetch → pymupdf4llm parse → section-aware chunks → embed → ChromaDB)
-→ `retrieval/retriever.py` (top-15 semantic → optional cross-encoder → max 2 chunks per section → gate)
-→ `agent/` (LangChain tool-calling agent: `search_local_papers`, `search_arxiv`, `add_paper_to_db`;
-local search always runs first; a numeric grounding guard rewrites answers with numbers not found in the
-tool output).
+```mermaid
+flowchart LR
+    subgraph Index["Indexing (seed.py → ingestion/)"]
+        A[arXiv PDFs] --> B[pymupdf4llm parse] --> C[section-aware chunks] --> D[qwen3-embedding] --> E[(ChromaDB)]
+    end
+    subgraph Answer["Answering (agent/)"]
+        Q[question + chat history] --> R[condense follow-up into<br/>a standalone query]
+        R --> S[top-15 semantic search]
+        E -.-> S
+        S --> T[optional cross-encoder<br/>off by default]
+        T --> U[max 2 chunks per section]
+        U --> G{cosine gate<br/>≥ 0.66?}
+        G -- yes --> L[LLM answers from local<br/>excerpts with citations]
+        G -- no --> X[agent tools:<br/>search_arxiv, add_paper_to_db]
+        X --> L
+        L --> N[numeric grounding guard] --> O[answer + paper/section citations]
+    end
+```
+
+`seed.py` builds the index. `retrieval/retriever.py` runs the search and the gate. `agent/` is a LangChain
+tool-calling agent with three tools: `search_local_papers`, `search_arxiv` and `add_paper_to_db`. Local search always
+runs first. The numeric grounding guard rewrites any answer that contains numbers not found in the tool output.
 
 ## Limitations
 
