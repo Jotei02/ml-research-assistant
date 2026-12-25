@@ -1,0 +1,33 @@
+# Corpus v2: the 22 papers added to the 28 in seed_papers.txt (50 total). Same field, same four groups.
+# Picked by Claude from arXiv search on 2026-12-23 for the J3 scaling study; the user prunes it.
+# Indexes are nested (28 ⊂ 50): only distractors change between the two sizes.
+
+# --- Blood pressure (6) ---
+2404.16049  # Exploring the limitations of blood pressure estimation using the photoplethysmography signal
+2607.23406  # Blood Pressure Estimation from PPG: A Comparative Study of Direct and ECG-Mediated Deep Learning Pipelines
+2502.03731  # A Physiological-Model-Based Neural Network Framework for Blood Pressure Estimation from PPG
+2509.12518  # Generalizable Blood Pressure Estimation from Multi-Wavelength PPG Using Curriculum-Adversarial Learning
+2111.08480  # A Shallow U-Net Architecture for Reliably Predicting BP from PPG and ECG
+1903.02262  # Improving pulse transit time estimation of aortic PWV and BP using ML and simulated data
+
+# --- Ballistocardiography / seismocardiography (5) ---
+1809.03174  # Heart Rate Estimation from Ballistocardiography Based on Hilbert Transform and Phase Vocoder
+2101.09144  # A comparison of three heart rate detection algorithms over ballistocardiogram signals
+2307.08960  # Comparison of HRV Indices of ECG and BCG Signals
+2508.11686  # The Lost-K and Shorter-J Phenomenon in Non-Standard Ballistocardiography Data
+2408.09513  # ECG-Free Assessment of Cardiac Valve Events Using Seismocardiography
+
+# --- ECG R-peak / QRS / delineation (5) ---
+2305.14102  # A Deep Matched Filter For R-Peak Detection in Ear-ECG
+2112.04369  # Adaptive R-Peak Detection on Wearable ECG Sensors for High-Intensity Exercise
+2110.04130  # Learning post-processing for QRS detection using Recurrent Neural Network
+2005.08689  # DENS-ECG: A Deep Learning Approach for ECG Signal Delineation
+2609.16489  # Decoder Design Matters for ECG Delineation
+
+# --- PPG vitals (6) ---
+2208.08672  # RRWaveNet: A Compact End-to-End Multi-Scale Residual CNN for Robust PPG Respiratory Rate Estimation
+2410.04366  # RespDiff: An End-to-End Multi-scale RNN Diffusion Model for Respiratory Waveform Estimation from PPG
+2307.05339  # A Self-Supervised Algorithm for Denoising PPG Signals for Heart Rate Estimation from Wearables
+2412.17538  # Robust Heart Rate Detection via Multi-Site Photoplethysmography
+2401.05469  # Robust CNN-based Respiration Rate Estimation for Smartwatch PPG and IMU
+2109.02755  # Motion Artifact Reduction In Photoplethysmography For Reliable Signal Selection
