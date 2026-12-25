@@ -4,6 +4,11 @@ End-to-end eval: run the real assistant (`agent.agent.ask`) on the gold set and 
 out-of-scope set, and grade each answer with a local judge model.
 
   python -m eval.answer_eval --label baseline27 [--limit 20] [--workers 4]
+  python -m eval.answer_eval --label X_gptoss --rejudge eval/results/X_answers.json --judge-model gpt-oss:20b
+
+Two passes: every question is answered first, then every answer is judged. Answer model and
+judge are ~18 GB each, so on a 32 GB GPU only one fits; judging inline would swap them on
+every question. --rejudge re-scores saved answers with another judge (judge calibration).
 
 Metrics
   in-corpus  : correct (judge: does the answer agree with the gold answer, 0/1)
@@ -13,8 +18,11 @@ Metrics
                pretend the local papers cover it)
   latency    : seconds per question
 
-Env: JUDGE_MODEL (default gemma4:26b, a different family from the answer model).
+Env: JUDGE_MODEL (default gemma4:26b, a different family from the answer model); --judge-model overrides.
 """
+
+import os
+os.environ["AUTO_FETCH"] = "0"   # benchmark index must not change during an eval
 
 import argparse
 import json
@@ -57,9 +65,9 @@ its local papers)?
 Reply with JSON only: {{"declined": 0 or 1, "why": "<10 words>"}}"""
 
 
-def judge(prompt: str) -> dict:
+def judge(prompt: str, model: str | None = None) -> dict:
     r = requests.post(f"{OLLAMA_URL}/api/chat", timeout=600, json={
-        "model": JUDGE_MODEL, "stream": False, "format": "json", "think": False,
+        "model": model or JUDGE_MODEL, "stream": False, "format": "json", "think": False,
         "options": {"temperature": 0},
         "messages": [{"role": "user", "content": prompt}]})
     r.raise_for_status()
@@ -69,7 +77,8 @@ def judge(prompt: str) -> dict:
         return {}
 
 
-def run_one(row: dict, kind: str) -> dict:
+def answer_one(row: dict, kind: str) -> dict:
+    """Pass 1: run the assistant. Carries the gold fields the judge pass needs."""
     from agent.agent import ask
     t0 = time.time()
     try:
@@ -77,21 +86,30 @@ def run_one(row: dict, kind: str) -> dict:
     except Exception as e:  # noqa: BLE001
         out = {"answer": f"ERROR: {e}", "tools_used": [], "sources": []}
     lat = time.time() - t0
-    titles = [s["title"] for s in out["sources"]]
-    cited_ids = {s.get("paper_id") for s in out["sources"]}
     rec = {"kind": kind, "question": row["question"], "answer": out["answer"],
            "tools_used": out["tools_used"], "sources": out["sources"], "latency": lat,
-           "routed_local": bool(titles)}
+           "timings": out.get("timings", {}),
+           "guard": out.get("guard"),   # numbers not found in retrieved text, before/after the guard
+           "routed_local": bool(out["sources"])}
     if kind == "in":
-        v = judge(JUDGE_IN.format(q=row["question"], gold=row["answer"], ans=out["answer"]))
-        rec.update(gold_answer=row["answer"], paper_id=row.get("paper_id"),
-                   correct=int(v.get("correct", 0) or 0), why=v.get("why", ""),
-                   cited=int(row.get("paper_id") in cited_ids))
+        rec.update(gold_answer=row["answer"], paper_id=row.get("paper_id"), type=row.get("type"),
+                   cited=int(row.get("paper_id") in {s.get("paper_id") for s in out["sources"]}))
     else:
-        v = judge(JUDGE_OOS.format(q=row["question"], ans=out["answer"]))
-        rec.update(oos_kind=row.get("kind"),
-                   declined=int((not titles) and bool(v.get("declined", 0))),
+        rec.update(oos_kind=row.get("kind"))
+    return rec
+
+
+def judge_one(rec: dict, model: str | None = None) -> dict:
+    """Pass 2: grade one answered record in place and return it. An unparseable judge
+    reply scores 0 and sets judge_error, so judge failures are counted, not hidden."""
+    if rec["kind"] == "in":
+        v = judge(JUDGE_IN.format(q=rec["question"], gold=rec["gold_answer"], ans=rec["answer"]), model)
+        rec.update(correct=int(v.get("correct", 0) or 0), why=v.get("why", ""))
+    else:
+        v = judge(JUDGE_OOS.format(q=rec["question"], ans=rec["answer"]), model)
+        rec.update(declined=int((not rec["routed_local"]) and bool(v.get("declined", 0))),
                    why=v.get("why", ""))
+    rec["judge_error"] = int(not v)
     return rec
 
 
@@ -109,7 +127,8 @@ def summarize(recs: list[dict]) -> dict:
          "oos_declined": mean([r["declined"] for r in oos]),
          "oos_declined_near_miss": mean([r["declined"] for r in oos if r["oos_kind"] == "near_miss"]),
          "oos_declined_unrelated": mean([r["declined"] for r in oos if r["oos_kind"] == "unrelated"]),
-         "latency_median_s": round(statistics.median([r["latency"] for r in recs]), 1) if recs else None}
+         "latency_median_s": round(statistics.median([r["latency"] for r in recs]), 1) if recs else None,
+         "judge_errors": sum(r.get("judge_error", 0) for r in recs)}
     by_type = {}
     for r in ins:
         by_type.setdefault(r.get("type", "?"), []).append(r["correct"])
@@ -117,38 +136,12 @@ def summarize(recs: list[dict]) -> dict:
     return s
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--label", required=True)
-    ap.add_argument("--gold", default=str(GOLD))
-    ap.add_argument("--limit", type=int, default=0, help="first N of each set (0 = all)")
-    ap.add_argument("--workers", type=int, default=4)
-    ap.add_argument("--no-oos", action="store_true")
-    args = ap.parse_args()
-
-    gold, oos = read_jsonl(Path(args.gold)), ([] if args.no_oos else read_jsonl(OOS))
-    if args.limit:
-        gold, oos = gold[:args.limit], oos[:args.limit]
-    jobs = [(r, "in") for r in gold] + [(r, "oos") for r in oos]
-
-    from agent.agent import ask  # noqa: F401
-    from retrieval.retriever import retrieve
-    retrieve("warm-up")   # init Chroma client + models once; lazy init is not thread-safe
-    with ThreadPoolExecutor(args.workers) as ex:
-        recs = list(ex.map(lambda j: run_one(*j), jobs))
-    for r, (row, kind) in zip(recs, jobs):
-        if kind == "in":
-            r["type"] = row.get("type")
+def write_results(label: str, meta: dict, recs: list[dict]) -> Path:
     summ = summarize(recs)
-    meta = {"label": args.label, "git": git_rev(), "judge": JUDGE_MODEL,
-            "answer_model": os.getenv("OLLAMA_MODEL", "qwen3.6:27b"),
-            "embed": os.getenv("EMBED_BACKEND", "st"),
-            "reranker": os.getenv("RERANKER_MODEL", "ms-marco-MiniLM-L-6-v2")}
-
     RESULTS.mkdir(exist_ok=True)
-    out = RESULTS / f"{args.label}_answers.json"
+    out = RESULTS / f"{label}_answers.json"
     out.write_text(json.dumps({"meta": meta, "summary": summ, "records": recs}, indent=2))
-    lines = [f"# Answer eval: {args.label}", "", "```", json.dumps(meta, indent=1), "```", "",
+    lines = [f"# Answer eval: {label}", "", "```", json.dumps(meta, indent=1), "```", "",
              "| metric | value |", "|---|---|"]
     lines += [f"| {k} | {v} |" for k, v in summ.items()]
     lines += ["", "## Wrong in-corpus answers", ""]
@@ -159,9 +152,67 @@ def main():
     for r in recs:
         if r["kind"] == "oos" and not r["declined"]:
             lines.append(f"- [{r['oos_kind']}] **{r['question']}** — {r['why']}")
-    (RESULTS / f"{args.label}_answers.md").write_text("\n".join(lines) + "\n")
+    (RESULTS / f"{label}_answers.md").write_text("\n".join(lines) + "\n")
     print(json.dumps(summ, indent=2))
     print(f"wrote {out}")
+    return out
+
+
+def effective_config() -> dict:
+    """The settings the run really used, defaults included (not just the env vars that were set)."""
+    from agent import agent
+    from ingestion import embedder
+    from retrieval import retriever as r
+    return {"answer_model": agent.OLLAMA_MODEL, "think": os.getenv("OLLAMA_THINK", "0"),
+            "numeric_guard": agent.GUARD_MODE, "embed": embedder.EMBED_BACKEND,
+            "embed_model": embedder.EMBED_MODEL_NAME, "chroma_dir": str(embedder.CHROMA_DIR),
+            "search": r.SEARCH, "reranker": r.RERANKER_MODEL_NAME, "top_k": r.RERANKED_TOP_K,
+            "max_per_section": r.MAX_PER_SECTION, "gate": r.GATE, "local_min_score": r.LOCAL_MIN_SCORE}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--label", required=True)
+    ap.add_argument("--gold", default=str(GOLD))
+    ap.add_argument("--limit", type=int, default=0, help="first N of each set (0 = all)")
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--no-oos", action="store_true")
+    ap.add_argument("--judge-model", default=None, help="override JUDGE_MODEL")
+    ap.add_argument("--gate-from", metavar="LABEL",
+                    help="set LOCAL_MIN_SCORE to the best-F1 threshold of eval/results/<LABEL>_routing.json "
+                         "(calibrated for the same reranker/index in an earlier job)")
+    ap.add_argument("--rejudge", metavar="FILE",
+                    help="skip answering: re-judge the records of a saved *_answers.json")
+    args = ap.parse_args()
+    if args.gate_from:   # before retriever is imported: LOCAL_MIN_SCORE is read at import
+        from eval.routing_eval import best_threshold
+        os.environ["LOCAL_MIN_SCORE"] = str(best_threshold(args.gate_from))
+        print(f"LOCAL_MIN_SCORE={os.environ['LOCAL_MIN_SCORE']} (from {args.gate_from})")
+    judge_model = args.judge_model or JUDGE_MODEL
+
+    if args.rejudge:
+        src = json.loads(Path(args.rejudge).read_text())
+        recs = [{k: v for k, v in r.items() if k not in ("correct", "declined", "why", "judge_error")}
+                for r in src["records"]]
+        meta = {**src["meta"], "label": args.label, "judge": judge_model,
+                "rejudged_from": Path(args.rejudge).name}
+    else:
+        gold, oos = read_jsonl(Path(args.gold)), ([] if args.no_oos else read_jsonl(OOS))
+        if args.limit:
+            gold, oos = gold[:args.limit], oos[:args.limit]
+        jobs = [(r, "in") for r in gold] + [(r, "oos") for r in oos]
+
+        from agent.agent import ask  # noqa: F401
+        from retrieval.retriever import retrieve
+        retrieve("warm-up")   # init Chroma client + models once; lazy init is not thread-safe
+        with ThreadPoolExecutor(args.workers) as ex:
+            recs = list(ex.map(lambda j: answer_one(*j), jobs))
+        meta = {"label": args.label, "git": git_rev(), "judge": judge_model,
+                "gold": Path(args.gold).name, **effective_config()}
+
+    with ThreadPoolExecutor(args.workers) as ex:
+        recs = list(ex.map(lambda r: judge_one(r, judge_model), recs))
+    write_results(args.label, meta, recs)
 
 
 if __name__ == "__main__":
