@@ -1,0 +1,527 @@
+[
+ {
+  "name": "pull_models",
+  "cmd": "ollama pull qwen3-embedding && ollama pull bge-m3 && ollama pull qwen3.6:27b && ollama pull gemma4:26b && ollama pull gpt-oss:20b",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "index_t50",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_tables50.json --dst data/chroma_t50",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "index_t28",
+  "cmd": "python -m kaggle_runs.chunks_io subset --src data/chroma_t50 --dst data/chroma_t28 --ids data/corpus_v1.txt",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "index_c50",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_control50.json --dst data/chroma_c50",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "index_c28",
+  "cmd": "python -m kaggle_runs.chunks_io subset --src data/chroma_c50 --dst data/chroma_c28 --ids data/corpus_v1.txt",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "index_d50",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_dup50.json --dst data/chroma_d50",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "index_d28",
+  "cmd": "python -m kaggle_runs.chunks_io subset --src data/chroma_d50 --dst data/chroma_d28 --ids data/corpus_v1.txt",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "index_t50_bgem3",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "EMBED_MODEL": "bge-m3"
+  },
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_tables50.json --dst data/chroma_t50_bgem3"
+ },
+ {
+  "name": "index_t28_bgem3",
+  "cmd": "python -m kaggle_runs.chunks_io subset --src data/chroma_t50_bgem3 --dst data/chroma_t28_bgem3 --ids data/corpus_v1.txt",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "gold_v2_generate",
+  "cmd": "python -m eval.make_gold --set v2 generate --chroma-dir data/chroma_t50 --papers data/corpus_v2.txt --max-total 120 --per-chunk 2 --workers 4",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "gold_v2_judge",
+  "cmd": "python -m eval.make_gold --set v2 judge --models gemma4:26b,gpt-oss:20b",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "gold_v2_save",
+  "cmd": "cp eval/gold_v2.jsonl eval/gold_v2_candidates.jsonl eval/results/",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  }
+ },
+ {
+  "name": "r_t28_dense_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_dense_gold --chroma-dir data/chroma_t28 --k 12"
+ },
+ {
+  "name": "r_t28_hybrid_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_hybrid_gold --chroma-dir data/chroma_t28 --k 12"
+ },
+ {
+  "name": "r_t28_msmarco_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_msmarco_gold --chroma-dir data/chroma_t28 --k 12"
+ },
+ {
+  "name": "r_t28_bge_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_bge_gold --chroma-dir data/chroma_t28 --k 12"
+ },
+ {
+  "name": "r_t28_hybrid_bge_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_hybrid_bge_gold --chroma-dir data/chroma_t28 --k 12"
+ },
+ {
+  "name": "r_t28_nocap_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "MAX_PER_SECTION": "99"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_nocap_gold --chroma-dir data/chroma_t28 --k 12"
+ },
+ {
+  "name": "r_c28_dense_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_c28_dense_gold --chroma-dir data/chroma_c28 --k 12"
+ },
+ {
+  "name": "r_d28_dense_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d28_dense_gold --chroma-dir data/chroma_d28 --k 12"
+ },
+ {
+  "name": "r_d28_hybrid_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d28_hybrid_gold --chroma-dir data/chroma_d28 --k 12"
+ },
+ {
+  "name": "r_t28_bgem3_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "EMBED_MODEL": "bge-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_bgem3_gold --chroma-dir data/chroma_t28_bgem3 --k 12"
+ },
+ {
+  "name": "r_t28_dense_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_dense_tabq --chroma-dir data/chroma_t28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t28_hybrid_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_hybrid_tabq --chroma-dir data/chroma_t28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t28_msmarco_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_msmarco_tabq --chroma-dir data/chroma_t28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t28_bge_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_bge_tabq --chroma-dir data/chroma_t28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t28_hybrid_bge_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_hybrid_bge_tabq --chroma-dir data/chroma_t28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t28_nocap_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "MAX_PER_SECTION": "99"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_nocap_tabq --chroma-dir data/chroma_t28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_c28_dense_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_c28_dense_tabq --chroma-dir data/chroma_c28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_d28_dense_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d28_dense_tabq --chroma-dir data/chroma_d28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_d28_hybrid_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d28_hybrid_tabq --chroma-dir data/chroma_d28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t28_bgem3_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "EMBED_MODEL": "bge-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t28_bgem3_tabq --chroma-dir data/chroma_t28_bgem3 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_dense_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_dense_gold --chroma-dir data/chroma_t50 --k 12"
+ },
+ {
+  "name": "r_t50_hybrid_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_hybrid_gold --chroma-dir data/chroma_t50 --k 12"
+ },
+ {
+  "name": "r_t50_msmarco_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_msmarco_gold --chroma-dir data/chroma_t50 --k 12"
+ },
+ {
+  "name": "r_t50_bge_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_bge_gold --chroma-dir data/chroma_t50 --k 12"
+ },
+ {
+  "name": "r_t50_hybrid_bge_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_hybrid_bge_gold --chroma-dir data/chroma_t50 --k 12"
+ },
+ {
+  "name": "r_t50_nocap_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "MAX_PER_SECTION": "99"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_nocap_gold --chroma-dir data/chroma_t50 --k 12"
+ },
+ {
+  "name": "r_c50_dense_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_c50_dense_gold --chroma-dir data/chroma_c50 --k 12"
+ },
+ {
+  "name": "r_d50_dense_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d50_dense_gold --chroma-dir data/chroma_d50 --k 12"
+ },
+ {
+  "name": "r_d50_hybrid_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d50_hybrid_gold --chroma-dir data/chroma_d50 --k 12"
+ },
+ {
+  "name": "r_t50_bgem3_gold",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "EMBED_MODEL": "bge-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_bgem3_gold --chroma-dir data/chroma_t50_bgem3 --k 12"
+ },
+ {
+  "name": "r_t50_dense_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_dense_tabq --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_hybrid_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_hybrid_tabq --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_msmarco_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_msmarco_tabq --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_bge_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_bge_tabq --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_hybrid_bge_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_hybrid_bge_tabq --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_nocap_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "MAX_PER_SECTION": "99"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_nocap_tabq --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_c50_dense_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_c50_dense_tabq --chroma-dir data/chroma_c50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_d50_dense_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d50_dense_tabq --chroma-dir data/chroma_d50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_d50_hybrid_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d50_hybrid_tabq --chroma-dir data/chroma_d50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_bgem3_tabq",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "EMBED_MODEL": "bge-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_bgem3_tabq --chroma-dir data/chroma_t50_bgem3 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_dense_v2",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_dense_v2 --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_t50_hybrid_v2",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_hybrid_v2 --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_t50_msmarco_v2",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_msmarco_v2 --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_t50_bge_v2",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_bge_v2 --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_t50_hybrid_bge_v2",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_hybrid_bge_v2 --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_t50_nocap_v2",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "MAX_PER_SECTION": "99"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_nocap_v2 --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_c50_dense_v2",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_c50_dense_v2 --chroma-dir data/chroma_c50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_d50_dense_v2",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d50_dense_v2 --chroma-dir data/chroma_d50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_d50_hybrid_v2",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "none"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_d50_hybrid_v2 --chroma-dir data/chroma_d50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_t50_bgem3_v2",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "EMBED_MODEL": "bge-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label D_t50_bgem3_v2 --chroma-dir data/chroma_t50_bgem3 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "routing_t28",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "CHROMA_DIR": "data/chroma_t28"
+  },
+  "cmd": "python -m eval.routing_eval --label D_routing_t28 --chroma-dir data/chroma_t28"
+ },
+ {
+  "name": "routing_t50",
+  "env": {
+   "SEARCH": "dense",
+   "RERANKER_MODEL": "none",
+   "CHROMA_DIR": "data/chroma_t50"
+  },
+  "cmd": "python -m eval.routing_eval --label D_routing_t50 --chroma-dir data/chroma_t50"
+ }
+]

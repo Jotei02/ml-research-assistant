@@ -1,0 +1,28 @@
+[
+ {
+  "name": "pull_models",
+  "cmd": "ollama pull qwen3-embedding && ollama pull qwen3.6:27b && ollama pull gemma4:26b"
+ },
+ {
+  "name": "frontier_judge",
+  "cmd": "python -m eval.answer_eval --label frontier_judged --rejudge eval/results/frontier_answers.json"
+ },
+ {
+  "name": "index_t50",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_tables50.json --dst data/chroma_t50"
+ },
+ {
+  "name": "gating_test",
+  "env": {
+   "CHROMA_DIR": "data/chroma_t50"
+  },
+  "cmd": "python -m pytest -q eval/test_gating.py"
+ },
+ {
+  "name": "F_default_t50",
+  "env": {
+   "CHROMA_DIR": "data/chroma_t50"
+  },
+  "cmd": "python -m eval.answer_eval --label F_default_t50 --workers 4"
+ }
+]
