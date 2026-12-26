@@ -15,14 +15,14 @@ McNemar p is below 0.05. Exceptions are named in their entry.
 | 3 | [Decide in code when the local papers cover a question](#3-decide-in-code-when-the-local-papers-cover-a-question) | Decided; threshold updated |
 | 4 | [Do not chase accuracy with a bolder answerer](#4-do-not-chase-accuracy-with-a-bolder-answerer) | Decided; evidence weakened by 12 |
 | 5 | [Give each table its own chunk](#5-give-each-table-its-own-chunk) | **Open again** |
-| 6 | [Keyword search plus a strong reranker](#6-keyword-search-plus-a-strong-reranker) | Decided; second judge running |
+| 6 | [Keyword search plus a strong reranker](#6-keyword-search-plus-a-strong-reranker) | Decided; confirmed by a second judge |
 | 7 | [Remove the section cap](#7-remove-the-section-cap) | Agreed, not done yet |
 | 8 | [Flag numbers, do not rewrite them](#8-flag-numbers-do-not-rewrite-them) | Decided |
 | 9 | [Keep the 27B model as default, offer 4B](#9-keep-the-27b-model-as-default-offer-4b) | Provisional: 4B matches it so far |
 | 10 | [Rewrite follow-up questions before searching](#10-rewrite-follow-up-questions-before-searching) | Decided |
 | 11 | [Leave thinking mode off](#11-leave-thinking-mode-off) | Decided |
 | 12 | [Replace the off-topic score](#12-replace-the-off-topic-score) | Decided |
-| 13 | [Two LLM judges, no human check](#13-two-llm-judges-no-human-check) | Decided; second judge running |
+| 13 | [Two LLM judges, no human check](#13-two-llm-judges-no-human-check) | Decided; confirmed by a second judge |
 | 14 | [Say in code when the papers don't cover a question](#14-say-in-code-when-the-papers-dont-cover-a-question) | Decided |
 
 ## 1. Embed with qwen3-embedding
