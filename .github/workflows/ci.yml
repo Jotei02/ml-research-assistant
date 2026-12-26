@@ -1,0 +1,18 @@
+name: tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  cpu-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 .venv
+      # sentence-transformers (and torch) are only imported when a reranker loads, which these tests never do
+      - run: grep -v '^sentence-transformers' requirements.txt > ci-requirements.txt
+      - run: VIRTUAL_ENV=.venv uv pip install -r ci-requirements.txt
+      # test_gating.py needs the built index and a running Ollama server
+      - run: .venv/bin/python -m pytest -q eval --ignore=eval/test_gating.py

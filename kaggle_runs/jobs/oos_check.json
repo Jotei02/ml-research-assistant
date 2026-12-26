@@ -1,0 +1,5 @@
+[
+ {"name": "pull_models", "cmd": "ollama pull gemma4:26b && ollama pull gpt-oss:20b"},
+ {"name": "oos_check", "cmd": "python -m eval.oos_check judge --models gemma4:26b gpt-oss:20b"},
+ {"name": "oos_report", "cmd": "python -m eval.oos_check report"}
+]
