@@ -61,3 +61,35 @@ def frange(lo: float, hi: float, step: float) -> list[float]:
         out.append(round(x, 4))
         x += step
     return out
+
+
+# ── Paired comparison statistics ─────────────────────────────────────────────
+# Two configs answered the same questions; a, b are 0/1 per question (or Hit@k 0/1).
+# Replaces the "±2 questions is noise" rule of thumb with an interval and a test.
+
+def bootstrap_diff_ci(a: list[int], b: list[int], n_boot: int = 10000, alpha: float = 0.05,
+                      seed: int = 0) -> dict:
+    """Paired bootstrap CI for mean(b) - mean(a). Resamples questions, keeping each pair."""
+    import random
+    if len(a) != len(b) or not a:
+        raise ValueError("need two equal-length, non-empty paired lists")
+    n, rng = len(a), random.Random(seed)
+    d = [y - x for x, y in zip(a, b)]
+    boots = sorted(sum(d[rng.randrange(n)] for _ in range(n)) / n for _ in range(n_boot))
+    lo = boots[int(alpha / 2 * n_boot)]
+    hi = boots[min(n_boot - 1, int((1 - alpha / 2) * n_boot))]
+    return {"diff": round(sum(d) / n, 4), "ci_low": round(lo, 4), "ci_high": round(hi, 4),
+            "n": n, "significant": not (lo <= 0 <= hi)}
+
+
+def mcnemar_exact(a: list[int], b: list[int]) -> dict:
+    """Exact two-sided McNemar test on discordant pairs (binomial, p=0.5).
+    wins = b right where a wrong; losses = a right where b wrong."""
+    from math import comb
+    wins = sum(1 for x, y in zip(a, b) if y > x)
+    losses = sum(1 for x, y in zip(a, b) if x > y)
+    m = wins + losses
+    if m == 0:
+        return {"wins": 0, "losses": 0, "p": 1.0}
+    tail = sum(comb(m, i) for i in range(0, min(wins, losses) + 1)) / 2 ** m
+    return {"wins": wins, "losses": losses, "p": round(min(1.0, 2 * tail), 4)}

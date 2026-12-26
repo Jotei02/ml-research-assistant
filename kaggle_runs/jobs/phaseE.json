@@ -1,0 +1,224 @@
+[
+ {
+  "name": "pull_models",
+  "cmd": "ollama pull qwen3-embedding && ollama pull qwen3.6:27b && ollama pull gemma4:26b && ollama pull qwen3:4b"
+ },
+ {
+  "name": "index_t50",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_tables50.json --dst data/chroma_t50"
+ },
+ {
+  "name": "index_t28",
+  "cmd": "python -m kaggle_runs.chunks_io subset --src data/chroma_t50 --dst data/chroma_t28 --ids data/corpus_v1.txt"
+ },
+ {
+  "name": "index_c50",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_control50.json --dst data/chroma_c50"
+ },
+ {
+  "name": "index_c28",
+  "cmd": "python -m kaggle_runs.chunks_io subset --src data/chroma_c50 --dst data/chroma_c28 --ids data/corpus_v1.txt"
+ },
+ {
+  "name": "index_d50",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_dup50.json --dst data/chroma_d50"
+ },
+ {
+  "name": "index_d28",
+  "cmd": "python -m kaggle_runs.chunks_io subset --src data/chroma_d50 --dst data/chroma_d28 --ids data/corpus_v1.txt"
+ },
+ {
+  "name": "r_t28_hybrid_bge_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_t28_hybrid_bge_gold --chroma-dir data/chroma_t28 --k 12"
+ },
+ {
+  "name": "r_t28_hybrid_bge_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_t28_hybrid_bge_tabq --chroma-dir data/chroma_t28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_hybrid_bge_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_t50_hybrid_bge_gold --chroma-dir data/chroma_t50 --k 12"
+ },
+ {
+  "name": "r_t50_hybrid_bge_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_t50_hybrid_bge_tabq --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_t50_hybrid_bge_v2",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_t50_hybrid_bge_v2 --chroma-dir data/chroma_t50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_c28_hybrid_bge_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_c28_hybrid_bge_gold --chroma-dir data/chroma_c28 --k 12"
+ },
+ {
+  "name": "r_c28_hybrid_bge_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_c28_hybrid_bge_tabq --chroma-dir data/chroma_c28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_c50_hybrid_bge_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_c50_hybrid_bge_gold --chroma-dir data/chroma_c50 --k 12"
+ },
+ {
+  "name": "r_c50_hybrid_bge_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_c50_hybrid_bge_tabq --chroma-dir data/chroma_c50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_c50_hybrid_bge_v2",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_c50_hybrid_bge_v2 --chroma-dir data/chroma_c50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "r_d28_hybrid_bge_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_d28_hybrid_bge_gold --chroma-dir data/chroma_d28 --k 12"
+ },
+ {
+  "name": "r_d28_hybrid_bge_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_d28_hybrid_bge_tabq --chroma-dir data/chroma_d28 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_d50_hybrid_bge_gold",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_d50_hybrid_bge_gold --chroma-dir data/chroma_d50 --k 12"
+ },
+ {
+  "name": "r_d50_hybrid_bge_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_d50_hybrid_bge_tabq --chroma-dir data/chroma_d50 --k 12 --gold eval/gold_tables.jsonl"
+ },
+ {
+  "name": "r_d50_hybrid_bge_v2",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3"
+  },
+  "cmd": "python -m eval.retrieval_eval --label E_d50_hybrid_bge_v2 --chroma-dir data/chroma_d50 --k 12 --gold eval/gold_v2.jsonl"
+ },
+ {
+  "name": "routing_t28",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t28"
+  },
+  "cmd": "python -m eval.routing_eval --label E_routing_t28 --chroma-dir data/chroma_t28"
+ },
+ {
+  "name": "routing_t50",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t50"
+  },
+  "cmd": "python -m eval.routing_eval --label E_routing_t50 --chroma-dir data/chroma_t50"
+ },
+ {
+  "name": "E_new_t28",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t28"
+  },
+  "cmd": "python -m eval.answer_eval --label E_new_t28 --gate-from E_routing_t28 --workers 4"
+ },
+ {
+  "name": "E_new_t28_tabq",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t28"
+  },
+  "cmd": "python -m eval.answer_eval --label E_new_t28_tabq --gate-from E_routing_t28 --workers 4 --gold eval/gold_tables.jsonl --no-oos"
+ },
+ {
+  "name": "E_new_t50",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t50"
+  },
+  "cmd": "python -m eval.answer_eval --label E_new_t50 --gate-from E_routing_t50 --workers 4"
+ },
+ {
+  "name": "E_new_t50_v2",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t50"
+  },
+  "cmd": "python -m eval.answer_eval --label E_new_t50_v2 --gate-from E_routing_t50 --workers 4 --gold eval/gold_v2.jsonl --no-oos"
+ },
+ {
+  "name": "E_guardoff_t28",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t28",
+   "NUMERIC_GUARD": "0"
+  },
+  "cmd": "python -m eval.answer_eval --label E_guardoff_t28 --gate-from E_routing_t28 --workers 4"
+ },
+ {
+  "name": "E_4b_t28",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t28",
+   "OLLAMA_MODEL": "qwen3:4b"
+  },
+  "cmd": "python -m eval.answer_eval --label E_4b_t28 --gate-from E_routing_t28 --workers 4"
+ }
+]

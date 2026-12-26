@@ -2,14 +2,14 @@
 
 import os
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 import logging
 
-from sentence_transformers import SentenceTransformer
 import chromadb
 from chromadb.config import Settings
 
 from ingestion.chunker import Chunk
+from timing import stage
 
 logger = logging.getLogger(__name__)
 
@@ -30,14 +30,15 @@ BATCH_SIZE = 64  # chunks per embedding call
 
 # ── Singletons (lazy-init) ───────────────────────────────────────────────────
 
-_embed_model: Optional[SentenceTransformer] = None
+_embed_model: Optional[Any] = None   # SentenceTransformer, imported lazily (torch only for the st backend)
 _chroma_client: Optional[chromadb.PersistentClient] = None
 _collection = None
 
 
-def _get_embed_model() -> SentenceTransformer:
+def _get_embed_model():
     global _embed_model
     if _embed_model is None:
+        from sentence_transformers import SentenceTransformer
         logger.info(f"Loading embedding model: {EMBED_MODEL_NAME}")
         _embed_model = SentenceTransformer(EMBED_MODEL_NAME)
     return _embed_model
@@ -48,8 +49,8 @@ def embed_texts(texts: list[str], is_query: bool = False) -> list[list[float]]:
     (Qwen3-Embedding is instruction-tuned for asymmetric retrieval)."""
     if EMBED_BACKEND == "ollama":
         import requests
-        if is_query:
-            texts = [QUERY_INSTRUCTION + t for t in texts]
+        if is_query and EMBED_MODEL_NAME.startswith("qwen3-embedding"):
+            texts = [QUERY_INSTRUCTION + t for t in texts]   # instruction-tuned; bge-m3 is not
         out = []
         for i in range(0, len(texts), 16):
             r = requests.post(f"{OLLAMA_URL}/api/embed",
@@ -159,7 +160,8 @@ def query_collection(
     """
     collection = _get_collection()
 
-    query_embedding = embed_texts([query_text], is_query=True)
+    with stage("embed_query"):
+        query_embedding = embed_texts([query_text], is_query=True)
 
     kwargs = dict(
         query_embeddings=query_embedding,
@@ -169,7 +171,8 @@ def query_collection(
     if where:
         kwargs["where"] = where
 
-    return collection.query(**kwargs)
+    with stage("vector_search"):
+        return collection.query(**kwargs)
 
 
 def list_indexed_papers() -> list[dict]:

@@ -108,6 +108,8 @@ def main():
     ap.add_argument("--gold", default=str(GOLD))
     ap.add_argument("--chroma-dir")
     ap.add_argument("--collection")
+    ap.add_argument("--k", type=int, default=K,
+                    help="list length; ranks up to k are kept, so k=12 also gives Hit@3/5/8")
     args = ap.parse_args()
 
     gold = read_jsonl(Path(args.gold))
@@ -124,12 +126,16 @@ def main():
     def reranked_fn(q, k):
         return [(c.text, c.section) for c in retrieve(q, top_k=k)]
 
-    res = evaluate(gold, semantic_fn, reranked_fn)
+    import os
+    from retrieval import retriever
+    res = evaluate(gold, semantic_fn, reranked_fn, k=args.k)
     meta = {"git": git_rev(), "chroma_dir": str(embedder.CHROMA_DIR), "collection": embedder.COLLECTION_NAME,
-            "embed_model": embedder.EMBED_MODEL_NAME}
+            "embed_model": embedder.EMBED_MODEL_NAME, "k": args.k, "gold": args.gold,
+            "search": retriever.SEARCH, "reranker": retriever.RERANKER_MODEL_NAME,
+            "max_per_section": retriever.MAX_PER_SECTION, "top_k_env": os.getenv("TOP_K")}
     RESULTS.mkdir(exist_ok=True)
     (RESULTS / f"{args.label}_retrieval.json").write_text(json.dumps({"meta": meta, **res}, indent=1))
-    md = to_markdown(args.label, meta, res)
+    md = to_markdown(args.label, meta, res, k=args.k)
     (RESULTS / f"{args.label}_retrieval.md").write_text(md)
     print(md)
 

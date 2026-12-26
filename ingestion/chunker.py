@@ -17,6 +17,7 @@ class Chunk:
     section      : e.g. "3. Method" or "abstract"
     chunk_index  : position within the paper (0-indexed)
     token_count  : rough token count (chars / 4)
+    kind         : "text" | "table" (a table with its caption, see extract_tables)
     """
     text: str
     paper_id: str
@@ -24,6 +25,7 @@ class Chunk:
     section: str
     chunk_index: int
     token_count: int
+    kind: str = "text"
 
     def to_chroma_dict(self) -> dict:
         """Returns the metadata dict for ChromaDB storage."""
@@ -33,6 +35,7 @@ class Chunk:
             "section": self.section,
             "chunk_index": self.chunk_index,
             "token_count": self.token_count,
+            "kind": self.kind,
         }
 
 
@@ -91,6 +94,131 @@ def should_skip_section(section_name: str) -> bool:
     return any(skip in normalized for skip in SKIP_SECTIONS)
 
 
+# ─── Tables and page furniture ───────────────────────────────────────────────
+# Measured on the 28-paper index (2026-12-23): of 145 table blocks, 34% had no caption
+# anywhere near them and 23 chunks ended in a table caption whose rows sat in the next
+# chunk, so "which PulseDB subset ..." could not match the chunk holding the numbers.
+# Fix: every table becomes its own chunk, carrying its caption; a table too long for one
+# chunk is split by rows and every part repeats the caption and header rows.
+
+TABLE_LABEL_RE = re.compile(r"(?:TABLE|Table)\s+([IVXLC\d]+)")
+# A caption, not prose that mentions a table: "TABLE III" (IEEE capitals) or "Table 2:" /
+# "Table 2." / a bare "Table 2" line. "Table I makes the scope explicit ..." is prose
+# (matching it dropped a paragraph of gold evidence, 2026-12-23).
+TABLE_CAPTION_RE = re.compile(
+    r"^\s*(?:\*\*)?\s*(?:TABLE\s+[IVXLC\d]+\b|Table\s+[IVXLC\d]+\s*(?:[:.]|\*\*|$))")
+_TABLE_BLOCK_RE = re.compile(r"(?:^[ \t]*\|.*\|[ \t]*\n?){3,}", re.M)
+_SEPARATOR_RE = re.compile(r"^\s*\|?\s*:?-{3,}")
+
+
+def _header_rows(rows: list[str]) -> list[str]:
+    """Rows up to and including the |---| separator; the first row if there is none."""
+    for i, r in enumerate(rows[:4]):
+        if _SEPARATOR_RE.match(r):
+            return rows[:i + 1]
+    return rows[:1]
+
+
+def _split_table(caption: str, table: str) -> list[str]:
+    rows = [r for r in table.strip().splitlines() if r.strip()]
+    head = _header_rows(rows)
+    body = rows[len(head):]
+    prefix = (caption + "\n\n" if caption else "") + "\n".join(head)
+    if len(prefix) + len(table) <= MAX_CHUNK_CHARS or not body:
+        return [(caption + "\n\n" if caption else "") + table.strip()]
+    parts, cur = [], []
+    for r in body:
+        if cur and len(prefix) + sum(len(x) + 1 for x in cur) + len(r) > MAX_CHUNK_CHARS:
+            parts.append(cur)
+            cur = []
+        cur.append(r)
+    if cur:
+        parts.append(cur)
+    return [prefix + "\n" + "\n".join(p) for p in parts]
+
+
+def extract_tables(text: str, carry_caption: str = "") -> tuple[str, list[str], str]:
+    """Pull markdown tables out of a section.
+
+    Returns (text without the tables and their captions, table chunk texts,
+    dangling caption). The caption is the last TABLE/Table line within 12 lines before
+    the table (plus the lines up to the table, for multi-line IEEE captions), else the
+    first such line after it. A caption at the very
+    end of the section with no table after it is returned as `dangling`, to be
+    attached to the first table of the next section (pymupdf4llm sometimes puts the
+    caption before a header/page break)."""
+    tables, spans = [], []
+    prev_end, last_caption = 0, ""
+    for m in _TABLE_BLOCK_RE.finditer(text):
+        cap_line, cap_span = "", None
+        # Before the table: the last caption line within 12 lines (footnotes can sit in
+        # between). IEEE captions span lines ("TABLE III" / "HEART RATE ... RESULTS"), so
+        # the caption runs from that line up to the table, if that is short.
+        window = text[prev_end:m.start()]
+        lines = window.splitlines(keepends=True)
+        start_of = len(window) - sum(len(l) for l in lines[-12:])
+        pos = start_of
+        for line in lines[-12:]:
+            if TABLE_CAPTION_RE.match(line):
+                tail = window[pos:].strip()
+                cap_line = tail if len(tail) <= 400 else line.strip()
+                end = prev_end + (len(window) if len(tail) <= 400 else pos + len(line))
+                cap_span = (prev_end + pos, end)
+            pos += len(line)
+        if not cap_line:   # else: the first caption line just after the table
+            after = text[m.end():].lstrip("\n").splitlines()[:2]
+            for line in after:
+                if TABLE_CAPTION_RE.match(line):
+                    i = text.find(line, m.end())
+                    cap_line, cap_span = line.strip(), (i, i + len(line))
+                    break
+        if not cap_line and carry_caption and not tables:
+            cap_line, carry_caption = carry_caption, ""
+        # A table broken by a page comes out as two blocks; only the first has a caption.
+        # A captionless block right after a captioned one (little text between) continues it.
+        if not cap_line and last_caption and len(text[prev_end:m.start()].strip()) < 300:
+            cap_line = last_caption if last_caption.endswith("(continued)") else last_caption + " (continued)"
+        cap_line = re.sub(r"\s*\n\s*", " ", cap_line)
+        tables.extend(_split_table(cap_line, m.group(0)))
+        spans.append((m.start(), m.end()))
+        if cap_span:
+            spans.append(cap_span)
+        prev_end = m.end()
+        last_caption = cap_line
+    # remove tables and their captions from the running text
+    keep, pos = [], 0
+    for a, b in sorted(spans):
+        if a >= pos:
+            keep.append(text[pos:a])
+            pos = b
+    keep.append(text[pos:])
+    rest = "".join(keep)
+    lines = rest.rstrip().splitlines()
+    dangling = ""
+    if lines and TABLE_CAPTION_RE.match(lines[-1]):
+        dangling = lines[-1].strip()
+        rest = "\n".join(lines[:-1])
+    return rest, tables, dangling
+
+
+def strip_page_furniture(text: str) -> str:
+    """Drop standalone page numbers and short running headers/footers (lines of < 40
+    chars repeated 3+ times, e.g. "PREPRINT"), but never table rows or headers."""
+    lines = text.splitlines()
+    counts = {}
+    for l in lines:
+        k = l.strip()
+        if k and len(k) < 40 and not k.startswith(("|", "#")):
+            counts[k] = counts.get(k, 0) + 1
+    out = []
+    for l in lines:
+        k = l.strip()
+        if re.fullmatch(r"\d{1,3}", k) or (counts.get(k, 0) >= 3 and not re.search(r"[.:]$", k)):
+            continue
+        out.append(l)
+    return "\n".join(out)
+
+
 # ─── Section splitting ───────────────────────────────────────────────────────
 
 def split_into_sections(markdown_text: str) -> list[tuple[str, str]]:
@@ -137,7 +265,7 @@ def split_into_sections(markdown_text: str) -> list[tuple[str, str]]:
 
 # ─── Splitting oversized sections ────────────────────────────────────────────
 
-def split_large_section(section_name: str, text: str) -> list[tuple[str, str]]:
+def split_large_section(section_name: str, text: str, keep_short: bool = False) -> list[tuple[str, str]]:
     """
     If a section is too large (e.g. a long Methods section), split it further.
 
@@ -145,6 +273,10 @@ def split_large_section(section_name: str, text: str) -> list[tuple[str, str]]:
     1. First try to split on ### sub-headers within the section text
     2. If still too large, split on paragraph boundaries
     3. Last resort: hard split at MAX_CHUNK_CHARS
+
+    keep_short: a paragraph run shorter than MIN_CHUNK_TOKENS is merged into its
+    neighbour instead of being dropped. The old behaviour (False) silently lost text,
+    e.g. a figure caption between a table and the next paragraph (2026-12-23).
 
     Returns list of (sub_section_name, text) tuples.
     """
@@ -173,7 +305,7 @@ def split_large_section(section_name: str, text: str) -> list[tuple[str, str]]:
                 continue
 
             # Recursively handle oversized subsections
-            sub_chunks = split_large_section(sub_name, content)
+            sub_chunks = split_large_section(sub_name, content, keep_short)
             results.extend(sub_chunks)
 
         if results:
@@ -189,7 +321,8 @@ def split_large_section(section_name: str, text: str) -> list[tuple[str, str]]:
         if not para:
             continue
 
-        if estimate_tokens(current_text + "\n\n" + para) > MAX_CHUNK_TOKENS and current_text:
+        too_big = estimate_tokens(current_text + "\n\n" + para) > MAX_CHUNK_TOKENS
+        if too_big and current_text and (estimate_tokens(current_text) >= MIN_CHUNK_TOKENS or not keep_short):
             # Save current chunk if it meets minimum size
             if estimate_tokens(current_text) >= MIN_CHUNK_TOKENS:
                 results.append((f"{section_name} (part {part_index})", current_text.strip()))
@@ -201,6 +334,9 @@ def split_large_section(section_name: str, text: str) -> list[tuple[str, str]]:
     # Don't forget the last piece
     if current_text and estimate_tokens(current_text) >= MIN_CHUNK_TOKENS:
         results.append((f"{section_name} (part {part_index})", current_text.strip()))
+    elif current_text and keep_short and results:
+        name, prev = results[-1]
+        results[-1] = (name, prev + "\n\n" + current_text.strip())
 
     # If we still got nothing (e.g. one giant paragraph), hard split
     if not results:
@@ -220,6 +356,7 @@ def chunk_paper(
     paper_id: str,
     title: str,
     abstract: str,
+    tables: bool = True,
 ) -> list[Chunk]:
     """
     Main entry point. Takes the parsed paper's markdown text and returns
@@ -237,6 +374,9 @@ def chunk_paper(
         paper_id  : e.g. "2301.07868"
         title     : paper title for metadata
         abstract  : extracted abstract — prepended to preamble chunk
+        tables    : chunker v2 = table-aware chunking + page-furniture removal + no
+                    silent loss of short paragraphs (False = the Nov-2026 behaviour,
+                    kept as the control for the ablation)
 
     Returns:
         list[Chunk] ordered by position in paper
@@ -244,6 +384,9 @@ def chunk_paper(
     chunks: list[Chunk] = []
     chunk_index = 0
     full_text = PICTURE_RE.sub("", full_text)
+    if tables:
+        full_text = strip_page_furniture(full_text)
+    carry = ""   # a table caption left dangling at the end of the previous section
 
     # Always add abstract as its own chunk — high information density
     # and almost every question about the paper touches it
@@ -276,30 +419,46 @@ def chunk_paper(
         if not section_text.strip():
             continue
 
-        # Split large sections further
-        sub_sections = split_large_section(section_name, section_text)
+        # Tables become their own chunks, each carrying its caption (see extract_tables)
+        table_texts = []
+        if tables:
+            section_text, table_texts, carry = extract_tables(section_text, carry)
+        table_chunks = []
+        for t_text in table_texts:
+            label = TABLE_LABEL_RE.search(t_text.split("\n", 1)[0])
+            table_chunks.append(Chunk(
+                text=f"{section_name}\n\n{t_text}", paper_id=paper_id, title=title,
+                section=f"{section_name} > {'Table ' + label.group(1) if label else 'table'}",
+                chunk_index=-1, token_count=0, kind="table"))
 
+        # Split large sections further
+        sub_sections = (split_large_section(section_name, section_text, keep_short=tables)
+                        if section_text.strip() else [])
+
+        text_chunks = []
         for sub_name, sub_text in sub_sections:
             sub_text = clean_chunk_text(sub_text)
 
-            # Drop chunks that are too short to be meaningful
+            # Too short to stand alone. Without tables this was always dropped; with
+            # tables pulled out, a section can shrink to a short note that belongs to its
+            # table (e.g. "wac means wavelet approximation coefficients"), so keep it there.
             if estimate_tokens(sub_text) < MIN_CHUNK_TOKENS:
+                if table_chunks and sub_text:
+                    table_chunks[-1].text += "\n\n" + sub_text
                 continue
 
             # Prepend section context to the chunk text.
             # This is important: embedding "PTT was calculated as..."
             # vs "3. Methodology\n\nPTT was calculated as..." gives
             # very different vectors. The section context anchors the embedding.
-            chunk_text = f"{sub_name}\n\n{sub_text}"
+            text_chunks.append(Chunk(
+                text=f"{sub_name}\n\n{sub_text}", paper_id=paper_id, title=title,
+                section=sub_name, chunk_index=-1, token_count=0))
 
-            chunks.append(Chunk(
-                text=chunk_text,
-                paper_id=paper_id,
-                title=title,
-                section=sub_name,
-                chunk_index=chunk_index,
-                token_count=estimate_tokens(chunk_text),
-            ))
+        for c in table_chunks + text_chunks:
+            c.chunk_index = chunk_index
+            c.token_count = estimate_tokens(c.text)
+            chunks.append(c)
             chunk_index += 1
 
     return chunks

@@ -6,6 +6,10 @@ Build a gold question set from the chunks already in ChromaDB.
   python -m eval.make_gold review                     # keep / edit / reject, ~20 s each
   python -m eval.make_gold stats                      # what you have so far
 
+Corpus v2 (the 22 added papers; separate files, the original gold set is untouched):
+  python -m eval.make_gold --set v2 generate --chroma-dir data/chroma50 --papers data/corpus_v2.txt
+  python -m eval.make_gold --set v2 judge --models gemma4:26b,gpt-oss:20b   # kept only if both keep
+
 Files (all under eval/):
   gold_candidates.jsonl   every valid candidate, status = pending | kept | rejected
   gold_done_chunks.txt    chunk ids already sent to the LLM (so generate can resume)
@@ -157,10 +161,24 @@ def append_jsonl(path: Path, rows):
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
 
-def load_chunks():
+def use_set(name: str | None):
+    """--set v2 -> gold_v2_candidates.jsonl / gold_v2_done_chunks.txt / gold_v2.jsonl."""
+    global CANDIDATES, DONE, GOLD
+    if name:
+        CANDIDATES = EVAL_DIR / f"gold_{name}_candidates.jsonl"
+        DONE = EVAL_DIR / f"gold_{name}_done_chunks.txt"
+        GOLD = EVAL_DIR / f"gold_{name}.jsonl"
+
+
+def read_ids(path: str) -> set[str]:
+    return {l.split("#")[0].strip() for l in Path(path).read_text().splitlines()
+            if l.split("#")[0].strip()}
+
+
+def load_chunks(chroma_dir: str | None = None):
     import chromadb
     from chromadb.config import Settings
-    client = chromadb.PersistentClient(path=str(CHROMA_DIR),
+    client = chromadb.PersistentClient(path=str(chroma_dir or CHROMA_DIR),
                                        settings=Settings(anonymized_telemetry=False))
     col = client.get_collection(COLLECTION)
     res = col.get(include=["documents", "metadatas"])
@@ -196,7 +214,11 @@ def call_llm(llm, prompt: str) -> str:
 # ── generate ─────────────────────────────────────────────────────────────────
 
 def cmd_generate(args, llm=None):
-    chunks = [c for c in load_chunks() if len(c["text"]) >= MIN_CHUNK_CHARS]
+    chunks = [c for c in load_chunks(getattr(args, "chroma_dir", None))
+              if len(c["text"]) >= MIN_CHUNK_CHARS]
+    if getattr(args, "papers", None):
+        want = read_ids(args.papers)
+        chunks = [c for c in chunks if c["paper_id"] in want]
     done = set(DONE.read_text().split()) if DONE.exists() else set()
     todo = [c for c in chunks if c["chunk_id"] not in done]
     random.Random(args.seed).shuffle(todo)   # spread across papers and sections
@@ -311,28 +333,35 @@ Reply with JSON only: {{"keep": 0 or 1, "why": "<10 words>"}}"""
 def cmd_judge(args):
     import requests
     url = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-    model = os.getenv("JUDGE_MODEL", "gemma4:26b")
+    models = (getattr(args, "models", None) or os.getenv("JUDGE_MODEL", "gemma4:26b")).split(",")
     rows = read_jsonl(CANDIDATES)
     pending = [r for r in rows if r["status"] == "pending"]
-    print(f"judging {len(pending)} pending with {model}")
-    def one(r):
+    print(f"judging {len(pending)} pending with {', '.join(models)} (kept only if all keep)")
+
+    def one(r, model):
         resp = requests.post(f"{url}/api/chat", timeout=600, json={
-            "model": model, "stream": False, "format": "json", "think": False,
+            "model": model, "stream": False, "format": "json",
+            "think": "low" if "gpt-oss" in model else False,
             "options": {"temperature": 0},
             "messages": [{"role": "user", "content": JUDGE_PROMPT.format(**r)}]})
         try:
-            return r, json.loads(resp.json()["message"]["content"])
+            return json.loads(resp.json()["message"]["content"])
         except (json.JSONDecodeError, KeyError):
-            return r, None
+            return None
 
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(6) as ex:
-        for r, v in ex.map(one, pending):
-            if v is None:
-                continue
-            r["status"] = "kept" if v.get("keep") else "rejected"
-            r["judge_why"] = v.get("why", "")
-            print(f"  {r['status']:<8} {r['question'][:90]}  ({r['judge_why']})", flush=True)
+    verdicts = {id(r): [] for r in pending}
+    for model in models:        # one model at a time: Ollama keeps one loaded on the GPU
+        with ThreadPoolExecutor(6) as ex:
+            for r, v in zip(pending, ex.map(lambda r: one(r, model), pending)):
+                verdicts[id(r)].append((model, v))
+    for r in pending:
+        vs = verdicts[id(r)]
+        if any(v is None for _, v in vs):
+            continue            # stays pending; rerun judge to retry
+        r["status"] = "kept" if all(v.get("keep") for _, v in vs) else "rejected"
+        r["judge_why"] = "; ".join(f"{m}: {v.get('keep')} {v.get('why', '')}" for m, v in vs)
+        print(f"  {r['status']:<8} {r['question'][:90]}  ({r['judge_why']})", flush=True)
     write_jsonl(CANDIDATES, rows)
     print(f"{sync_gold(rows)} in gold.jsonl. Spot-check: python -m eval.make_gold review --status kept")
 
@@ -351,17 +380,22 @@ def cmd_stats(args):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--set", help="separate gold file set, e.g. v2 (default: the original)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     g = sub.add_parser("generate")
     g.add_argument("--max-total", type=int, default=80, help="stop at this many candidates")
     g.add_argument("--per-chunk", type=int, default=2)
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--workers", type=int, default=4)
+    g.add_argument("--chroma-dir", help="index to draw chunks from (default data/chroma)")
+    g.add_argument("--papers", help="only chunks of these arXiv ids (file, one per line)")
     rv = sub.add_parser("review")
     rv.add_argument("--status", default="pending", help="which rows to walk through (pending|kept)")
-    sub.add_parser("judge")
+    j = sub.add_parser("judge")
+    j.add_argument("--models", help="comma-separated judges; kept only if all keep")
     sub.add_parser("stats")
     args = ap.parse_args()
+    use_set(args.set)
     {"generate": cmd_generate, "review": cmd_review, "judge": cmd_judge,
      "stats": cmd_stats}[args.cmd](args)
 

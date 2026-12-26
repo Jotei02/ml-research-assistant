@@ -1,0 +1,46 @@
+[
+ {
+  "name": "pull_models",
+  "cmd": "ollama pull qwen3-embedding && ollama pull qwen3.6:27b && ollama pull gemma4:26b && ollama pull qwen3:4b"
+ },
+ {
+  "name": "index_t50",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_tables50.json --dst data/chroma_t50"
+ },
+ {
+  "name": "index_t28",
+  "cmd": "python -m kaggle_runs.chunks_io subset --src data/chroma_t50 --dst data/chroma_t28 --ids data/corpus_v1.txt"
+ },
+ {
+  "name": "E_4b_t28",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t28",
+   "LOCAL_MIN_SCORE": "0.6322",
+   "OLLAMA_MODEL": "qwen3:4b"
+  },
+  "cmd": "python -m eval.answer_eval --label E_4b_t28 --workers 4"
+ },
+ {
+  "name": "E_latency_t28",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t28",
+   "LOCAL_MIN_SCORE": "0.6322"
+  },
+  "cmd": "python -m eval.answer_eval --label E_latency_t28 --workers 1 --limit 30"
+ },
+ {
+  "name": "E_guardoff2_t28",
+  "env": {
+   "SEARCH": "hybrid",
+   "RERANKER_MODEL": "BAAI/bge-reranker-v2-m3",
+   "CHROMA_DIR": "data/chroma_t28",
+   "LOCAL_MIN_SCORE": "0.6322",
+   "NUMERIC_GUARD": "0"
+  },
+  "cmd": "python -m eval.answer_eval --label E_guardoff2_t28 --workers 4"
+ }
+]

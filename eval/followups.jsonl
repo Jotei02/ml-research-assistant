@@ -3,3 +3,14 @@
 {"turn1": "What is the BCG-FM foundation model for ambient cardiac sensing?", "turn2": "How did they decide when to stop pretraining it?", "paper_id": "2606.07692"}
 {"turn1": "Describe the wavelet-based method for finding ECG morphology points.", "turn2": "What tolerance did they use to match cardiologist annotations?", "paper_id": "1808.04804"}
 {"turn1": "What is Pan-Tompkins++ for R-peak detection?", "turn2": "How does it improve on the original algorithm?", "paper_id": "2211.03171"}
+{"turn1": "What is PPGnet for heart rate estimation?", "turn2": "Why does it use LSTM units as well as convolutions?", "paper_id": "1903.08912"}
+{"turn1": "What is TimePPG?", "turn2": "How many parameters does the smallest version have?", "paper_id": "2203.16339"}
+{"turn1": "What is the Physically-Constrained Harmonic Separation framework for wrist PPG?", "turn2": "How does it use the accelerometer?", "paper_id": "2606.30156"}
+{"turn1": "Tell me about the calibration-free cuffless blood pressure study on the Google Pixel Watch.", "turn2": "How did it do on people with obesity?", "paper_id": "2608.26325"}
+{"turn1": "Describe the pillow-based ballistocardiography study that compares dense and query-set prediction.", "turn2": "How many held-out subjects did they test on?", "paper_id": "2603.06221"}
+{"turn1": "What is the UTSA-PPG dataset?", "turn2": "What gaps in the existing ones was it meant to fix?", "paper_id": "2505.18165"}
+{"turn1": "Describe the wrist-based study that detects aortic valve opening and closing from body vibrations.", "turn2": "Which frequency range worked best for the valve events?", "paper_id": "1609.08208"}
+{"turn1": "How does the transformer approach synthesize arterial blood pressure waveforms from single-site PPG?", "turn2": "Why does it move the input into the frequency domain?", "paper_id": "2401.05452"}
+{"turn1": "Describe the continuous PPG-based blood pressure study that uses multi-linear regression.", "turn2": "Was it more accurate for hypertensive or non-hypertensive people?", "paper_id": "2011.02231"}
+{"turn1": "What is RespDiff?", "turn2": "Why did they add a spectral loss?", "paper_id": "2410.04366"}
+{"turn1": "What is DENS-ECG?", "turn2": "Which database was it trained on, and which one was it tested on?", "paper_id": "2005.08689"}

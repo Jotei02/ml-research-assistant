@@ -10,10 +10,12 @@ from ingestion import ingest_paper
 from ingestion.fetcher import extract_paper_id, safe_id
 from ingestion.embedder import paper_exists
 # from retrieval.retriever import retrieve, format_context
-from retrieval.retriever import (retrieve, format_context, LOCAL_MIN_SCORE, score_pairs,
+from retrieval.retriever import (retrieve, format_context, LOCAL_MIN_SCORE, score_abstracts,
                                  GATE, llm_answerable)
 import os
 from contextvars import ContextVar
+
+from timing import stage
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +84,7 @@ def run_arxiv_search(q: str):
         if not results:
             continue
         texts = [f"{r.title}. {' '.join(r.summary.split())}" for r in results]
-        scores = score_pairs(q, texts)
+        scores = score_abstracts(q, texts)
         ranked = sorted(zip(scores, results), key=lambda x: x[0], reverse=True)
         for s, r in ranked[:5]:
             logger.info("arxiv score %.2f  %s", s, r.title[:80])
@@ -103,7 +105,8 @@ def search_arxiv(query: str) -> str:
     to add_paper_to_db.
     """
     try:
-        kept, best = run_arxiv_search(query)
+        with stage("arxiv_search"):
+            kept, best = run_arxiv_search(query)
     except Exception as e:
         logger.exception("ArXiv search failed")
         return f"ArXiv search failed: {e}"
@@ -127,6 +130,37 @@ def search_arxiv(query: str) -> str:
             f"Abstract: {abstract}..."
         )
     return "\n\n".join(lines)
+
+# ── Auto-fetch (basic, not part of the study) ────────────────────────────────
+# When the local index has nothing relevant, fetch the best arXiv match, add it, and answer
+# from it. AUTO_FETCH=0 turns it off; every eval script forces 0 so the benchmark index
+# never changes during a run. AUTO_FETCH_MIN_SCORE is on the ms-marco cross-encoder scale
+# (relevant abstracts scored ~8 in earlier runs; unrelated ones are negative).
+AUTO_FETCH = os.getenv("AUTO_FETCH", "1") == "1"
+AUTO_FETCH_MIN_SCORE = float(os.getenv("AUTO_FETCH_MIN_SCORE", "5.0"))
+
+
+def auto_fetch(query: str) -> dict | None:
+    """Ingest the best arXiv match for query if it clears AUTO_FETCH_MIN_SCORE.
+    Returns {paper_id, title, score} for a newly added paper, else None (also on any error)."""
+    if not AUTO_FETCH:
+        return None
+    try:
+        with stage("auto_fetch_search"):
+            kept, _ = run_arxiv_search(query)
+        if not kept or kept[0][0] < AUTO_FETCH_MIN_SCORE:
+            return None
+        score, top = kept[0]
+        with stage("auto_fetch_ingest"):
+            res = ingest_paper(top.entry_id)
+        if res["status"] != "new" or not res["chunks_added"]:
+            return None
+        return {"paper_id": res["paper_id"], "title": res["title"] or top.title,
+                "score": round(float(score), 2)}
+    except Exception:  # noqa: BLE001  auto-fetch is best effort; the decline path still works
+        logger.exception("auto-fetch failed")
+        return None
+
 
 # ── Tool 3: dynamic ingestion ────────────────────────────────────────────────
 ALLOW_INGEST: ContextVar[bool] = ContextVar("allow_ingest", default=False)

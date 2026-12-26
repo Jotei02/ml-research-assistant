@@ -1,0 +1,22 @@
+[
+ {
+  "name": "pull",
+  "cmd": "ollama pull gpt-oss:20b"
+ },
+ {
+  "name": "rejudge_baseline_timed_r1",
+  "cmd": "python -m eval.answer_eval --label baseline_timed_r1_gptoss --judge-model gpt-oss:20b --rejudge eval/results/baseline_timed_r1_answers.json"
+ },
+ {
+  "name": "rejudge_E_new_t28",
+  "cmd": "python -m eval.answer_eval --label E_new_t28_gptoss --judge-model gpt-oss:20b --rejudge eval/results/E_new_t28_answers.json"
+ },
+ {
+  "name": "rejudge_F_default_t50",
+  "cmd": "python -m eval.answer_eval --label F_default_t50_gptoss --judge-model gpt-oss:20b --rejudge eval/results/F_default_t50_answers.json"
+ },
+ {
+  "name": "rejudge_E_4b_t28_stripped",
+  "cmd": "python -m eval.answer_eval --label E_4b_t28_stripped_gptoss --judge-model gpt-oss:20b --rejudge eval/results/E_4b_t28_stripped_src.json"
+ }
+]

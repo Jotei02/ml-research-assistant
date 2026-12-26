@@ -15,3 +15,13 @@ PROJECT_OVERVIEW.md
 docs/THEORY.md
 eval/results/*.json
 eval/gold_done_chunks.txt
+data/chunks_export*.json.gz
+data/parsed/
+
+# Kaggle run logs (large; kept locally only)
+eval/results/kaggle_logs/
+
+# chunk exports hold the full text of the papers: used by the Kaggle runs, not republished
+data/chunks_*.json.gz
+# raw Claude Code transcripts: they can contain account details
+eval/results/frontier_raw.jsonl

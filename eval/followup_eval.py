@@ -4,6 +4,9 @@ conversation (memory) and without it (control), and check whether the gold paper
 
   python -m eval.followup_eval
 """
+import os
+os.environ["AUTO_FETCH"] = "0"   # benchmark index must not change during an eval
+
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path

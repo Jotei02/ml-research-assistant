@@ -5,7 +5,7 @@ from typing import Optional
 import logging
 
 import os
-from sentence_transformers import CrossEncoder
+from typing import Any
 
 from ingestion.embedder import query_collection
 
@@ -13,27 +13,35 @@ logger = logging.getLogger(__name__)
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
-# "none" (default) keeps embedding order: with qwen3-embedding the MiniLM cross-encoder lowered
-# Hit@5 0.714 -> 0.633. Set to "cross-encoder/ms-marco-MiniLM-L-6-v2" for the baseline.
-RERANKER_MODEL_NAME = os.getenv("RERANKER_MODEL", "none")
-CROSS_ENCODER_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+# Default = the best measured config (eval/results/phaseD_summary.md): hybrid search plus a
+# strong reranker, Hit@5 0.735 -> 0.888. The small ms-marco cross-encoder lowers Hit@5 instead.
+# RERANKER_MODEL=none turns reranking off (and search back to dense): the previous default.
+RERANKER_MODEL_NAME = os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3")
+# arXiv abstracts are always scored by this small model, whatever reranks the local chunks:
+# ARXIV_MIN_SCORE and AUTO_FETCH_MIN_SCORE are on its logit scale (bge scores are 0-1).
+ABSTRACT_SCORER_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 SEMANTIC_TOP_K = 15   # candidates fetched from ChromaDB
 RERANKED_TOP_K = int(os.getenv("TOP_K", "8"))  # chunks passed to the LLM; 8 > 5 end to end (README table 3)
-MAX_PER_SECTION = 2   # parts of the same section allowed in the final set
+MAX_PER_SECTION = int(os.getenv("MAX_PER_SECTION", "2"))  # parts of one section in the final set (99 = off)
+# "dense" | "hybrid": dense top-15 and BM25 top-15 fused by reciprocal rank (RRF).
+# Without a reranker, hybrid candidates carry RRF scores (about 0.03), which no gate threshold
+# is calibrated for, so the default is dense in that case.
+SEARCH = os.getenv("SEARCH", "dense" if RERANKER_MODEL_NAME == "none" else "hybrid")
 
 # ── Singleton ────────────────────────────────────────────────────────────────
 
-_reranker: Optional[CrossEncoder] = None
+_cross_encoders: dict[str, Any] = {}   # name -> CrossEncoder
 
-def _get_reranker() -> CrossEncoder:
-    global _reranker
-    if _reranker is None:
-        logger.info(f"Loading reranker: {RERANKER_MODEL_NAME}")
-        # score_pairs also filters arXiv abstracts (ARXIV_MIN_SCORE is on the ms-marco scale),
-        # so a cross-encoder is still needed when local reranking is off.
-        name = CROSS_ENCODER_NAME if RERANKER_MODEL_NAME == "none" else RERANKER_MODEL_NAME
-        _reranker = CrossEncoder(name, max_length=512)
-    return _reranker
+def _load_cross_encoder(name: str, **kwargs):
+    from sentence_transformers import CrossEncoder   # lazy: slow import, not needed for indexing
+    logger.info(f"Loading cross-encoder: {name}")
+    return CrossEncoder(name, max_length=512, **kwargs)
+
+
+def _get_cross_encoder(name: str):
+    if name not in _cross_encoders:
+        _cross_encoders[name] = _load_cross_encoder(name)
+    return _cross_encoders[name]
 
 
 # ── Data model ───────────────────────────────────────────────────────────────
@@ -50,15 +58,64 @@ class RetrievedChunk:
 
 
 # ── Core ─────────────────────────────────────────────────────────────────────
-# Gate threshold. Scale depends on the scorer: cosine similarity when RERANKER_MODEL=none
-# (0.66 = best F1 in eval/results/qwen3emb_norerank_routing.md), cross-encoder logit otherwise (-2.8).
-LOCAL_MIN_SCORE = float(os.getenv("LOCAL_MIN_SCORE", "0.66" if RERANKER_MODEL_NAME == "none" else "-2.8"))
+# Gate threshold. The scale depends on the scorer, so each has its own best-F1 value:
+# bge 0-1 score (E_routing_t50_routing.md; the same at 28 papers), cosine similarity with no
+# reranker (qwen3emb_norerank_routing.md), ms-marco logit. Any other reranker needs LOCAL_MIN_SCORE.
+_GATE_DEFAULTS = {"BAAI/bge-reranker-v2-m3": "0.6322", "none": "0.66"}
+LOCAL_MIN_SCORE = float(os.getenv("LOCAL_MIN_SCORE", _GATE_DEFAULTS.get(RERANKER_MODEL_NAME, "-2.8")))
 
-def score_pairs(query: str, texts: list[str]) -> list[float]:
-    """Raw cross-encoder logits for (query, text) pairs. Shared by local + ArXiv gating."""
+def score_pairs(query: str, texts: list[str], model: str = RERANKER_MODEL_NAME) -> list[float]:
+    """Cross-encoder scores for (query, text) pairs. The scale depends on the model."""
     if not texts:
         return []
-    return _get_reranker().predict([[query, t] for t in texts]).tolist()
+    pairs = [[query, t] for t in texts]
+    try:
+        return _get_cross_encoder(model).predict(pairs).tolist()
+    except RuntimeError as e:   # CUDA OOM next to a large Ollama model: fall back to CPU once
+        if "out of memory" not in str(e).lower():
+            raise
+        logger.warning("reranker out of GPU memory; moving it to CPU")
+        _cross_encoders[model] = _load_cross_encoder(model, device="cpu")
+        return _cross_encoders[model].predict(pairs).tolist()
+
+
+def score_abstracts(query: str, texts: list[str]) -> list[float]:
+    """Scores for arXiv abstracts, on the scale ARXIV_MIN_SCORE and AUTO_FETCH_MIN_SCORE use."""
+    return score_pairs(query, texts, model=ABSTRACT_SCORER_NAME)
+
+
+_bm25_cache: dict = {}
+
+def _bm25_for_collection():
+    """(BM25, ids, docs, metas) for the collection query_collection uses; built once."""
+    from ingestion import embedder
+    key = (str(embedder.CHROMA_DIR), embedder.COLLECTION_NAME)
+    if key not in _bm25_cache:
+        from retrieval.bm25 import BM25
+        got = embedder._get_collection().get(include=["documents", "metadatas"])
+        _bm25_cache.clear()
+        _bm25_cache[key] = (BM25(got["documents"]), got["ids"], got["documents"], got["metadatas"])
+    return _bm25_cache[key]
+
+
+def _hybrid(query: str, raw: dict, n: int):
+    """Fuse dense and BM25 rankings (RRF); returns the top n as docs/metas/distances/scores.
+    BM25-only hits have no embedding distance: reported as 1.0 (cosine similarity 0)."""
+    from retrieval.bm25 import rrf
+    bm, ids, all_docs, all_metas = _bm25_for_collection()
+    by_id = {i: (d, m, None) for i, d, m in zip(ids, all_docs, all_metas)}
+    for i, d, m, dist in zip(raw["ids"][0], raw["documents"][0], raw["metadatas"][0], raw["distances"][0]):
+        by_id[i] = (d, m, dist)
+    dense_ids = raw["ids"][0]
+    bm_ids = [ids[j] for j in bm.top(query, n)]
+    fused = rrf([dense_ids, bm_ids])[:n]
+    k = 60
+    score = {i: sum(1.0 / (k + r.index(i) + 1) for r in (dense_ids, bm_ids) if i in r) for i in fused}
+    docs = [by_id[i][0] for i in fused]
+    metas = [by_id[i][1] for i in fused]
+    dists = [by_id[i][2] if by_id[i][2] is not None else 1.0 for i in fused]
+    return docs, metas, dists, [score[i] for i in fused]
+
 
 import re
 _PART_RE = re.compile(r"\s*\(part \d+\)\s*$")
@@ -78,12 +135,17 @@ def retrieve(
     docs      = raw["documents"][0]
     metadatas = raw["metadatas"][0]
     distances = raw["distances"][0]
+    rrf_scores = None
+    if SEARCH == "hybrid" and where is None:
+        docs, metadatas, distances, rrf_scores = _hybrid(query, raw, semantic_k)
 
     if not docs:
         logger.warning("No chunks returned from ChromaDB")
         return []
 
-    if RERANKER_MODEL_NAME == "none":
+    if RERANKER_MODEL_NAME == "none" and rrf_scores is not None:
+        scores = rrf_scores                    # keep fused order
+    elif RERANKER_MODEL_NAME == "none":
         scores = [1.0 - d for d in distances]  # cosine similarity; keep embedding order
     else:
         scores = score_pairs(query, docs)

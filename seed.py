@@ -2,12 +2,12 @@
 """
 Seed / maintain the knowledge base. Run from the repo root.
 
-  python seed.py                         ingest every ID in data/seed_papers.txt that is not indexed yet
+  python seed.py                         ingest the 50 papers (corpus_v1.txt + corpus_v2.txt) not indexed yet
+  python seed.py --core                  only the original 28 (corpus_v1.txt)
   python seed.py --list                  show what is indexed
   python seed.py --delete 2301.07868     remove a paper's chunks (add --delete-pdf to remove its PDF too)
 
 Safe to re-run: indexed papers are skipped, and one bad paper never stops the rest.
-Uses the CURRENT ingestion code on purpose, so the corpus is built before any pipeline fixes.
 """
 import argparse
 import sys
@@ -15,7 +15,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-SEED = ROOT / "data" / "seed_papers.txt"
+CORE = ROOT / "data" / "corpus_v1.txt"    # the original 28
+ADDED = ROOT / "data" / "corpus_v2.txt"   # 22 more; the index with both contains the 28-paper one
 
 
 def read_ids(path: Path) -> list[str]:
@@ -47,9 +48,9 @@ def ingest(pid: str, tries: int = 2) -> dict:
     raise err
 
 
-def cmd_seed(_args) -> int:
+def cmd_seed(args) -> int:
     from ingestion.embedder import list_indexed_papers
-    ids = read_ids(SEED)
+    ids = read_ids(CORE) + ([] if args.core else read_ids(ADDED))
     added, skipped, failed = [], [], []
     for i, pid in enumerate(ids, 1):
         try:
@@ -102,6 +103,7 @@ def main() -> int:
         sys.exit("Run this from the repo root (the folder containing ingestion/).")
     ap = argparse.ArgumentParser()
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--core", action="store_true", help="index only the original 28 papers")
     ap.add_argument("--delete", nargs="+", metavar="ID")
     ap.add_argument("--delete-pdf", action="store_true")
     args = ap.parse_args()

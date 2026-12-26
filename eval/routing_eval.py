@@ -40,6 +40,21 @@ def to_markdown(label, meta, in_scores, out_rows, sweep, current):
     return "\n".join(L) + "\n"
 
 
+def data_thresholds(in_scores, out_scores, n=40):
+    """Candidate thresholds from the observed scores (any reranker scale): midpoints between
+    neighbouring distinct scores, thinned to about n values."""
+    xs = sorted({round(x, 4) for x in in_scores + out_scores if x != float("-inf")})
+    mids = [round((a + b) / 2, 4) for a, b in zip(xs, xs[1:])]
+    step = max(1, len(mids) // n)
+    return mids[::step]
+
+
+def best_threshold(label: str) -> float:
+    """Best-F1 threshold of a saved routing run (ties: the higher, stricter one)."""
+    d = json.loads((RESULTS / f"{label}_routing.json").read_text())
+    return max(d["sweep"], key=lambda r: (r["f1"], r["threshold"]))["threshold"]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--label", required=True)
@@ -60,7 +75,7 @@ def main():
 
     in_scores = [best(r["question"]) for r in gold]
     out_rows = [{"question": r["question"], "kind": r.get("kind", "unrelated"), "score": best(r["question"])} for r in oos]
-    sweep = gate_sweep(in_scores, [r["score"] for r in out_rows], (frange(0.2, 0.9, 0.02) if os.getenv("RERANKER_MODEL") == "none" else frange(-6, 6, 0.5)))
+    sweep = gate_sweep(in_scores, [r["score"] for r in out_rows], data_thresholds(in_scores, [r["score"] for r in out_rows]))
     # also evaluate at the exact current threshold
     cur = gate_sweep(in_scores, [r["score"] for r in out_rows], [LOCAL_MIN_SCORE])[0]
     sweep = sorted(sweep + [cur], key=lambda r: r["threshold"])

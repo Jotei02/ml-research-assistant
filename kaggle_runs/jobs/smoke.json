@@ -1,0 +1,58 @@
+[
+ {
+  "name": "pull_models",
+  "cmd": "ollama pull qwen3-embedding && ollama pull qwen3.6:27b && ollama pull gemma4:26b && ollama pull gpt-oss:20b"
+ },
+ {
+  "name": "build_index",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_export.json --dst data/chroma"
+ },
+ {
+  "name": "tests",
+  "cmd": "python -m pytest -q eval/test_metrics.py eval/test_pipeline_units.py eval/test_gating.py"
+ },
+ {
+  "name": "build_index_tables",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_tables.json --dst data/chroma_tables"
+ },
+ {
+  "name": "build_index_control",
+  "cmd": "python -m kaggle_runs.chunks_io import --src data/chunks_control.json --dst data/chroma_control"
+ },
+ {
+  "name": "retrieval_gold_nov22",
+  "cmd": "python -m eval.retrieval_eval --label phaseB_nov22_gold --chroma-dir data/chroma"
+ },
+ {
+  "name": "retrieval_tables_nov22",
+  "cmd": "python -m eval.retrieval_eval --label phaseB_nov22_tables --gold eval/gold_tables.jsonl --chroma-dir data/chroma"
+ },
+ {
+  "name": "retrieval_gold_control",
+  "cmd": "python -m eval.retrieval_eval --label phaseB_control_gold --chroma-dir data/chroma_control"
+ },
+ {
+  "name": "retrieval_tables_control",
+  "cmd": "python -m eval.retrieval_eval --label phaseB_control_tables --gold eval/gold_tables.jsonl --chroma-dir data/chroma_control"
+ },
+ {
+  "name": "retrieval_gold_tables",
+  "cmd": "python -m eval.retrieval_eval --label phaseB_tables_gold --chroma-dir data/chroma_tables"
+ },
+ {
+  "name": "retrieval_tables_tables",
+  "cmd": "python -m eval.retrieval_eval --label phaseB_tables_tables --gold eval/gold_tables.jsonl --chroma-dir data/chroma_tables"
+ },
+ {
+  "name": "smoke_answers",
+  "cmd": "python -m eval.answer_eval --label smoke_kaggle --limit 3 --workers 2"
+ },
+ {
+  "name": "judge_calibration_gptoss",
+  "cmd": "python -m eval.answer_eval --label final_full_rejudge_gptoss --rejudge eval/results/final_full_answers.json --judge-model gpt-oss:20b --workers 4"
+ },
+ {
+  "name": "baseline_timed_full",
+  "cmd": "python -m eval.answer_eval --label baseline_timed_r1 --workers 4"
+ }
+]
