@@ -110,6 +110,12 @@ def _history_messages(history) -> list:
     return msgs
 
 
+def strip_reasoning(text: str) -> str:
+    """Drop the thinking text some models write into the answer. qwen3:4b ignores "thinking off"
+    and sends its reasoning followed by a lone </think>, with no opening tag."""
+    return text.rsplit("</think>", 1)[-1].strip() if "</think>" in text else text
+
+
 def _condense(question: str, history) -> str:
     """Turn a follow-up ("what about diastolic?") into a standalone search query.
     Needed because local retrieval runs in code before the agent sees the history."""
@@ -120,7 +126,7 @@ def _condense(question: str, history) -> str:
         out = _build_llm().invoke(_CONDENSE_PROMPT.format(history=convo, question=question)).content
         if isinstance(out, list):
             out = "".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in out)
-        out = out.strip().strip('"').strip()
+        out = strip_reasoning(out).strip().strip('"').strip()
         return out if 0 < len(out) < 400 else question
     except Exception:  # noqa: BLE001  fall back to the raw message
         logger.exception("condense failed")
@@ -143,7 +149,7 @@ def _run(agent_input: str, history=None) -> dict:
                 if entry not in sources:
                     sources.append(entry)
 
-    answer = result["output"]
+    answer = strip_reasoning(result["output"])
     if answer.strip().startswith("Agent stopped due to"):
         # AgentExecutor ran out of steps: say so instead of passing the stub on as an answer.
         logger.warning("Agent hit max_iterations after tools: %s", tools_used)

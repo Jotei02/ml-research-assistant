@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 KERNEL_SLUG = os.getenv("KERNEL_SLUG", "mlra-jobs")   # set another name to run two sessions side by side
 # Not tracked in git, but the jobs need them. Indexes go as chunk exports (see chunks_io.py).
 # Only the saved results a job reads: Kaggle rejects kernel sources over ~1 MB (400 on push).
-EXTRA = ["eval/results/final_full_answers.json", "eval/results/frontier_answers.json"]
+EXTRA = ["eval/results/E_4b_t28_stripped_src.json"]   # was: final_full and frontier answers (phases E and F)
 MAX_KERNEL_BYTES = 950_000
 CHUNK_EXPORTS = {"data/chroma": "data/chunks_export.json.gz"}
 # Further chunk exports (from ingestion/rechunk.py) sent along when present. They are

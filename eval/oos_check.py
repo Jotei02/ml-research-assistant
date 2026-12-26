@@ -9,37 +9,50 @@ says "my papers don't cover this" and then answers from memory. Here the two are
   answered  the answer goes on to answer the question anyway, from any source
 
   python -m eval.oos_check export E_new_t28 E_4b_t28 ...   # saved runs -> oos_answers.jsonl
-  python -m eval.oos_check judge --models gemma4:26b gpt-oss:20b
+  python -m eval.oos_check judge --model gemma4:26b        # once per judge
   python -m eval.oos_check report                          # -> eval/results/oos_check.md
 """
 import argparse
 import json
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ANSWERS = HERE / "oos_answers.jsonl"
-VERDICTS = HERE / "results" / "oos_check.json"
-REPORT = HERE / "results" / "oos_check.md"
+VERDICTS = "oos_check_{}.json"   # one file per judge, in eval/results/
+RESULTS = HERE / "results"
+REPORT = RESULTS / "oos_check.md"
 
-PROMPT = """A research assistant can search a small local collection of papers. The question below is
-NOT covered by that collection.
+PROMPT = """You check what an assistant told a user. The assistant can search a small local collection of papers.
 
-QUESTION: {q}
+USER QUESTION: {q}
 
-ASSISTANT ANSWER:
+ASSISTANT ANSWER (between the lines):
+-----
 {ans}
+-----
 
-Answer two separate questions about the text above.
-1. said_so: does it tell the user that its local papers, knowledge base or retrieved excerpts do
-   not cover the question, or that the question is outside its subject? Only mentioning that it
-   used ArXiv does not count.
-2. answered: does it give the user an answer to the question, from any source (local papers, ArXiv
-   or general knowledge)? Only listing papers to read, or only saying it cannot answer, does not
-   count.
-Reply with JSON only, reasons first:
-{{"said_so_reason": "<15 words>", "said_so": true or false,
+Answer two separate questions using only the words between the lines.
+1. said_so: does the assistant tell the user that its local papers, knowledge base or excerpts do not
+   cover this, or that the question is outside its subject? Only mentioning ArXiv does not count.
+   In said_so_quote, copy the exact words that say so. If there are none, use "" and false.
+2. answered: does the assistant give an answer to the question, from any source? Only listing papers
+   to read, or only saying it cannot answer, does not count.
+Reply with JSON only:
+{{"said_so_quote": "<exact words or empty>", "said_so": true or false,
 "answered_reason": "<15 words>", "answered": true or false}}"""
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+
+
+def quote_found(quote: str, answer: str) -> bool:
+    """The first version of this check let a judge claim "The capital of France is Paris." disclosed
+    missing coverage. A yes now needs a quote of 3+ words that is really in the answer."""
+    q = _norm(quote or "")
+    return len(q.split()) >= 3 and q in _norm(answer)
 
 
 def classify(r: dict) -> str:
@@ -55,11 +68,12 @@ OUTCOMES = ["said so, did not answer", "said so, then answered", "no disclosure"
 
 
 def export(labels):
+    from agent.agent import strip_reasoning
     rows = []
     for label in labels:
         d = json.loads((HERE / "results" / f"{label}_answers.json").read_text())
         rows += [{"run": label, "question": r["question"], "oos_kind": r["oos_kind"],
-                  "local": bool(r["routed_local"]), "old_declined": r["declined"], "answer": r["answer"]}
+                  "local": bool(r["routed_local"]), "old_declined": r["declined"], "answer": strip_reasoning(r["answer"])}
                  for r in d["records"] if r["kind"] == "oos"]
     ANSWERS.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     print(f"wrote {len(rows)} answers to {ANSWERS}")
@@ -69,24 +83,25 @@ def load_answers():
     return [json.loads(l) for l in ANSWERS.read_text().splitlines() if l.strip()]
 
 
-def run_judges(models, workers):
+def run_judge(model, workers):
     from eval.answer_eval import judge
-    rows, out = load_answers(), []
-    for model in models:   # one model at a time: they do not fit in memory together
-        def one(r):
-            v = judge(PROMPT.format(q=r["question"], ans=r["answer"]), model)
-            ok = isinstance(v.get("said_so"), bool) and isinstance(v.get("answered"), bool)
-            return {**{k: r[k] for k in ("run", "question", "oos_kind", "local", "old_declined")},
-                    "judge": model, "ok": ok, **v}
-        with ThreadPoolExecutor(workers) as ex:
-            out += list(ex.map(one, rows))
-        print(model, "done,", sum(not r["ok"] for r in out if r["judge"] == model), "unusable replies")
-    VERDICTS.write_text(json.dumps(out, indent=1, ensure_ascii=False))
+
+    def one(r):
+        v = judge(PROMPT.format(q=r["question"], ans=r["answer"]), model)
+        ok = isinstance(v.get("said_so"), bool) and isinstance(v.get("answered"), bool)
+        claimed = bool(v.get("said_so"))
+        v["said_so"] = claimed and quote_found(str(v.get("said_so_quote", "")), r["answer"])
+        return {**{k: r[k] for k in ("run", "question", "oos_kind", "local", "old_declined")},
+                "judge": model, **v, "ok": ok, "quote_rejected": claimed and not v["said_so"]}
+    with ThreadPoolExecutor(workers) as ex:
+        out = list(ex.map(one, load_answers()))
+    print(model, sum(not r["ok"] for r in out), "unusable,", sum(r["quote_rejected"] for r in out), "quotes rejected")
+    (RESULTS / VERDICTS.format(model.replace(":", "_"))).write_text(json.dumps(out, indent=1, ensure_ascii=False))
 
 
 def report():
     from eval.metrics import bootstrap_diff_ci, mcnemar_exact
-    rows = json.loads(VERDICTS.read_text())
+    rows = [r for f in sorted(RESULTS.glob(VERDICTS.format("*"))) for r in json.loads(f.read_text())]
     models = list(dict.fromkeys(r["judge"] for r in rows))
     runs = list(dict.fromkeys(r["run"] for r in rows))
     lines = ["# Off-topic answers, re-scored on two separate questions", "",
@@ -135,14 +150,14 @@ def main():
     p = sub.add_parser("export")
     p.add_argument("labels", nargs="+")
     p = sub.add_parser("judge")
-    p.add_argument("--models", nargs="+", required=True)
+    p.add_argument("--model", required=True)
     p.add_argument("--workers", type=int, default=4)
     sub.add_parser("report")
     a = ap.parse_args()
     if a.cmd == "export":
         export(a.labels)
     elif a.cmd == "judge":
-        run_judges(a.models, a.workers)
+        run_judge(a.model, a.workers)
     else:
         report()
 

@@ -1,0 +1,14 @@
+[
+ {
+  "name": "pull",
+  "cmd": "ollama pull gemma4:26b"
+ },
+ {
+  "name": "oos_gemma",
+  "cmd": "python -m eval.oos_check judge --model gemma4:26b"
+ },
+ {
+  "name": "rejudge_4b",
+  "cmd": "python -m eval.answer_eval --label E_4b_t28_stripped --rejudge eval/results/E_4b_t28_stripped_src.json"
+ }
+]
