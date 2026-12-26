@@ -2,6 +2,8 @@
 
 All runs: 50 papers, hybrid search, bge-reranker-v2-m3, gate 0.6322, qwen3.6:27b, judge gemma4:26b.
 
+> **Correction (2026-12-26):** the "off-topic declined" rates are withdrawn ([decision log](../../docs/decisions.md), entry 12).
+
 ## Shipped default (`F_default_t50`) vs `E_new_t50`
 The only intended change is the number check: flag instead of rewrite.
 
