@@ -18,10 +18,10 @@ McNemar p is below 0.05. Exceptions are named in their entry.
 | 6 | [Keyword search plus a strong reranker](#6-keyword-search-plus-a-strong-reranker) | Decided; second judge running |
 | 7 | [Remove the section cap](#7-remove-the-section-cap) | Agreed, not done yet |
 | 8 | [Flag numbers, do not rewrite them](#8-flag-numbers-do-not-rewrite-them) | Decided |
-| 9 | [Keep the 27B model as default, offer 4B](#9-keep-the-27b-model-as-default-offer-4b) | Provisional: being re-scored |
+| 9 | [Keep the 27B model as default, offer 4B](#9-keep-the-27b-model-as-default-offer-4b) | Provisional: 4B matches it so far |
 | 10 | [Rewrite follow-up questions before searching](#10-rewrite-follow-up-questions-before-searching) | Decided |
 | 11 | [Leave thinking mode off](#11-leave-thinking-mode-off) | Decided |
-| 12 | [Replace the off-topic score](#12-replace-the-off-topic-score) | Decided; rerun waiting |
+| 12 | [Replace the off-topic score](#12-replace-the-off-topic-score) | Decided |
 | 13 | [Two LLM judges, no human check](#13-two-llm-judges-no-human-check) | Decided; second judge running |
 
 ## 1. Embed with qwen3-embedding
@@ -121,11 +121,14 @@ McNemar p is below 0.05. Exceptions are named in their entry.
 ## 9. Keep the 27B model as default, offer 4B
 *2026-12-24. Provisional.*
 - **Found:** the 4B model scored 0.918 correct against 0.929.
-- **Problem with that number:** its saved answers included the model's private reasoning, which the judge also read. The
-  reasoning is now removed, and the cleaned answers are being judged again.
+- **Problem with that number:** its saved answers included the model's private reasoning, which the judge also read.
+- **Result with the reasoning removed (2026-12-26):** 0.939 against 0.929 (1 gained, none lost, p = 1.0). No difference found.
 - **Withdrawn:** an earlier note said the 27B "earns its size by knowing when not to answer". That came from the score
   dropped in entry 12.
-- **Decision:** 27B stays the default until the new scores are in; 4B is used in the quick try.
+- **Decision:** 27B stays the default for now, because the 4B has only been tested on the original 28 papers. 4B is used in the
+  quick try.
+- **Next:** test the 4B on 50 papers and the 104 new-paper questions. If it holds, the smaller model should be the default.
+- **Evidence:** [paired test](../eval/results/compare_E_new_t28_vs_E_4b_t28_stripped.md)
 
 ## 10. Rewrite follow-up questions before searching
 *Tested 2026-12-25*
@@ -146,7 +149,12 @@ McNemar p is below 0.05. Exceptions are named in their entry.
   name said.
 - **Decision:** ask two separate questions: did the answer say the papers don't cover this, and did it answer anyway? A "yes"
   needs a quote that is really in the answer, because a first try showed a judge inventing some verdicts.
-- **Effect:** the old "off-topic declined" rates are withdrawn. The new scores are waiting for a GPU.
+- **Effect:** the old "off-topic declined" rates are withdrawn.
+- **Result:** no model or search setup is reliably better at this. The current default says its papers don't cover the
+  question in only 10 or 11 of 25 answers, and gives no warning in 6 or 7.
+- **Judges:** they agree on 113 of 125 answers for the first question and 109 for the second.
+- **Next:** let the code add that sentence, since it already knows when the gate found nothing.
+- **Evidence:** [both judges](../eval/results/oos_check.md)
 
 ## 13. Two LLM judges, no human check
 *2026-12-26*

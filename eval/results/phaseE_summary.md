@@ -1,8 +1,8 @@
 # Phase E: end to end (Kaggle 2×T4, 2026-12-23/24)
 
 > **Correction (2026-12-26):** the "off-topic declined" rates below are withdrawn, and with them the claim that the 27B
-> model "earns its size by knowing when not to answer": the judge's question was unclear. The 4B's 0.918 is also being
-> re-scored, because its saved answers included its private reasoning. See the [decision log](../../docs/decisions.md),
+> model "earns its size by knowing when not to answer": the judge's question was unclear. The 4B's 0.918 is also
+> replaced by 0.939, because its saved answers included its private reasoning. See the [decision log](../../docs/decisions.md),
 > entries 9 and 12.
 
 Answer model qwen3.6:27b, judge gemma4:26b (lenient by ~4 points vs gpt-oss:20b; κ 0.88).
