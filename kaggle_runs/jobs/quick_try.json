@@ -1,6 +1,6 @@
 [
  {
   "name": "quick_try",
-  "cmd": "pip install -q uv; git clone -q . /tmp/quick 2>/dev/null || cp -r . /tmp/quick; cd /tmp/quick && uv venv .venv && VIRTUAL_ENV=.venv uv pip install -q -r requirements.txt && . .venv/bin/activate && ollama pull qwen3:4b && ollama pull qwen3-embedding && python seed.py --core && printf 'What is the difference between PAT and PTT?\\nwhat is the capital of France\\n/quit\\n' | OLLAMA_MODEL=qwen3:4b python chat.py"
+  "cmd": "env | grep -E '^(UV|PYTHON|VIRTUAL)' ; unset UV_SYSTEM_PYTHON PYTHONPATH PYTHONHOME; pip install -q uv; git clone -q . /tmp/quick 2>/dev/null || cp -r . /tmp/quick; cd /tmp/quick && uv venv .venv && VIRTUAL_ENV=.venv uv pip install -q -r requirements.txt && .venv/bin/python -c 'import requests, chromadb; print(\"INSTALLED\")' && . .venv/bin/activate && ollama pull qwen3:4b && ollama pull qwen3-embedding && python seed.py --core && printf 'What is the difference between PAT and PTT?\\nwhat is the capital of France\\n/quit\\n' | OLLAMA_MODEL=qwen3:4b python chat.py"
  }
 ]

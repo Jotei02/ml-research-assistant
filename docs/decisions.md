@@ -97,7 +97,7 @@ McNemar p is below 0.05. Exceptions are named in their entry.
 | **+ both** | **0.888** | **0.856** |
 
 - **Result:** correct answers rose from 80% to 93% (+13 points [+7, +20], 13 gained, none lost) with the same answer model.
-  This also overturned an earlier conclusion that the answer model was the bottleneck.
+  This also overturned an earlier conclusion that the answer model was the bottleneck. A second judge agrees (entry 13).
 - **Limit:** keyword search is not significant on its own (p = 0.17). It is kept because the combination is the best.
 - **Cost:** needs a GPU to be quick; about 13 s per question on a laptop CPU. The keyword index is in memory and would not
   suit a large collection.
@@ -165,6 +165,10 @@ McNemar p is below 0.05. Exceptions are named in their entry.
   lenient in all 4 disagreements.
 - **Cost:** two models can share the same mistakes. If the 80% → 93% gain does not hold under the second judge, the headline
   changes.
+- **Result (same day):** it holds. The second judge gives 79% → 93% (+14 points [+7, +21], 14 gained, none lost). On the four headline runs
+  the judges agreed on 387 of 392 answers, and the main judge was the more lenient in all 5 others.
+- **Evidence:** [before and after](../eval/results/compare_baseline_timed_r1_gptoss_vs_E_new_t28_gptoss.md),
+  [4B and 27B](../eval/results/compare_E_new_t28_gptoss_vs_E_4b_t28_stripped_gptoss.md)
 
 ## 14. Say in code when the papers don't cover a question
 *2026-12-26*
