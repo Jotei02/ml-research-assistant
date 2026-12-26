@@ -175,6 +175,19 @@ def _ungrounded_numbers(answer: str, context: str) -> list[str]:
     return sorted({n for n in _NUM_RE.findall(_plain_numbers(answer)) if n not in known})
 
 
+NOT_COVERED = ("**My local papers don't cover this question.** The answer below comes from arXiv search results "
+               "or the model's general knowledge.")
+
+
+def _coverage_note(local_obs: str, sources: list, added: dict | None) -> str:
+    """What the reader must know when the relevance gate found nothing. Added in code: asked to say it
+    themselves, the models left it out of over a third of such answers (docs/decisions.md, entry 14)."""
+    if sources or _SOURCE_RE.search(local_obs):
+        return (f"**My local papers didn't cover this question**, so I added one from arXiv: "
+                f"{added['title']} ({added['paper_id']}).") if added else ""
+    return NOT_COVERED
+
+
 def ask(question: str, history=None) -> dict:
     """Returns {answer, tools_used, sources, search_query, timings}.
 
@@ -193,13 +206,14 @@ def _ask(question: str, history) -> dict:
     try:
         # Guaranteed retrieval: local search always runs first, in code.
         local_obs, agent_input, search_query = "", question, question
-        guard_info = {}
+        guard_info, added, gate_closed = {}, None, False
         if not _SMALLTALK_RE.match(question):
             with stage("condense"):
                 search_query = _condense(question, history)
             with stage("local_search"):
                 local_obs = search_local_papers.invoke({"query": search_query})
-            if local_obs.startswith("No relevant local results"):
+            gate_closed = local_obs.startswith("No relevant local results")
+            if gate_closed:
                 added = auto_fetch(search_query)
                 if added:
                     with stage("local_search"):
@@ -261,6 +275,10 @@ def _ask(question: str, history) -> dict:
             if still_bad:
                 out["answer"] += ("\n\n(Note: these figures could not be verified against "
                                   f"the retrieved text: {', '.join(still_bad)})")
+        if gate_closed and not out.get("stopped"):
+            note = _coverage_note(local_obs, out["sources"], added)
+            if note:
+                out["answer"] = f"{note}\n\n{out['answer']}"
     finally:
         ALLOW_INGEST.reset(token)
 

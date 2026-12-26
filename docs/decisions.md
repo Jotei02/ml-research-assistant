@@ -3,7 +3,7 @@
 What was decided in this project, why, and what it cost. Oldest first. Each entry links to its evidence. An entry is not
 rewritten when it turns out wrong: a later one replaces it and says so.
 
-Entries 1 to 13 were written on 2026-12-26 from the saved reports and commits.
+Entries 1 to 13 were first written on 2026-12-26 from the saved reports and commits.
 
 **The rule for changing a default, since 2026-12-23:** a paired test on the same questions, where the 95% interval excludes zero *and* the exact
 McNemar p is below 0.05. Exceptions are named in their entry.
@@ -23,6 +23,7 @@ McNemar p is below 0.05. Exceptions are named in their entry.
 | 11 | [Leave thinking mode off](#11-leave-thinking-mode-off) | Decided |
 | 12 | [Replace the off-topic score](#12-replace-the-off-topic-score) | Decided |
 | 13 | [Two LLM judges, no human check](#13-two-llm-judges-no-human-check) | Decided; second judge running |
+| 14 | [Say in code when the papers don't cover a question](#14-say-in-code-when-the-papers-dont-cover-a-question) | Decided |
 
 ## 1. Embed with qwen3-embedding
 *Before 2026-12-08*
@@ -153,7 +154,7 @@ McNemar p is below 0.05. Exceptions are named in their entry.
 - **Result:** no model or search setup is reliably better at this. The current default says its papers don't cover the
   question in only 10 or 11 of 25 answers, and gives no warning in 6 or 7.
 - **Judges:** they agree on 113 of 125 answers for the first question and 109 for the second.
-- **Next:** let the code add that sentence, since it already knows when the gate found nothing.
+- **Next:** entry 14.
 - **Evidence:** [both judges](../eval/results/oos_check.md)
 
 ## 13. Two LLM judges, no human check
@@ -164,6 +165,17 @@ McNemar p is below 0.05. Exceptions are named in their entry.
   lenient in all 4 disagreements.
 - **Cost:** two models can share the same mistakes. If the 80% → 93% gain does not hold under the second judge, the headline
   changes.
+
+## 14. Say in code when the papers don't cover a question
+*2026-12-26*
+- **Problem:** when the gate found nothing, the current default still left that out of 6 or 7 of 17 answers (entry 12).
+- **Options:** a firmer prompt, which is still up to the model; or adding the sentence in code, which already knows.
+- **Decision:** code puts it first in the answer. If a paper was fetched from arXiv, it names that paper instead. It stays
+  silent if the model's own search found a local paper after all, so the sentence is never wrong about that.
+- **Cost:** some answers now say it twice.
+- **Limits:** it cannot help when the gate wrongly lets a question through (8 of 25 off-topic questions). The scores in the
+  reports were measured before this change; it is covered by unit tests, not by a new scored run.
+- **Evidence:** `eval/test_coverage_note.py`
 
 ## Adding an entry
 Add it in the same commit as the change: the problem, the options tried, the decision, what it cost, its limits, and a link
